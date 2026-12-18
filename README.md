@@ -80,8 +80,8 @@ npm run clasp:open
 | Stage 5 | Frontend layout dan dashboard per role | Selesai (Preview UI) |
 | Stage 6 | Program management | Selesai |
 | Stage 7 | Approval workflow (Keimaman) | Selesai |
-| Stage 8 | Budget management dan budget revision | Berikutnya |
-| Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Menunggu |
+| Stage 8 | Budget management dan budget revision | Selesai |
+| Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Berikutnya |
 | Stage 10 | Monitoring program | Menunggu |
 | Stage 11 | Evaluation | Menunggu |
 | Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Menunggu |
