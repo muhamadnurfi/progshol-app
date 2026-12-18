@@ -1,0 +1,90 @@
+# WorkPlan
+
+Web-Based Annual Work Program Management System dibangun menggunakan **Google Apps Script**, **Google Sheets**, **Google Drive**, dan **HTML/CSS/JavaScript (Chart.js)**.
+
+Dokumen spesifikasi lengkap tersedia di [`docs/PRD.md`](docs/PRD.md) (Versi 1.2 — Final).
+
+---
+
+## Keputusan Arsitektur Utama
+
+- **Model Deployment Web App**: `Execute as: Me (USER_DEPLOYING)` dan `Who has access: Anyone (ANYONE_ANONYMOUS)` agar seluruh pengguna dengan akun Gmail biasa dapat mengakses aplikasi tanpa memerlukan Google Workspace domain berbayar.
+- **Autentikasi**: Login berbasis **email & password** dengan password hash + salt serta **session token** yang divalidasi di backend pada setiap request (`Auth.gs` & `Authorization.gs`).
+- **Database**: Google Sheets dengan 19 sheet terpisah (satu sheet per entitas), relasi menggunakan ID unik, operasi batch, dan proteksi tulis menggunakan `LockService`.
+- **File Storage**: Google Drive dengan folder terstruktur dan metadata tercatat di sheet `program_attachments`.
+- **Namespace Modular**: Semua file `.gs` menggunakan pola modul `var NamaModul = (function () { ... })();` untuk menghindari tabrakan global namespace di Google Apps Script.
+
+---
+
+## Struktur Project
+
+```text
+.
+├── docs/
+│   └── PRD.md                      # Product Requirement Document v1.2
+├── src/                            # rootDir untuk clasp (dikirim ke Google Apps Script)
+│   ├── appsscript.json             # Manifest Apps Script (V8, Asia/Jakarta, OAuth scopes)
+│   ├── Backend/                    # Entry point, config, auth, RBAC, DB layer, response, utils
+│   ├── Database/                   # Schema 19 entitas, auto-setup Sheets/Drive, dan seed data
+│   ├── Modules/                    # Layanan bisnis modular (Dashboard, Programs, Approvals, dst.)
+│   └── Frontend/                   # Template HTML, CSS, JS, komponen, dan halaman
+├── .clasp.json.example             # Template konfigurasi clasp (salin ke .clasp.json)
+├── .claspignore                    # Filter file yang dikirim oleh clasp
+├── .gitignore
+├── package.json
+└── README.md
+```
+
+---
+
+## Panduan Setup Lokal & `clasp`
+
+### 1. Instalasi Dependensi
+
+```powershell
+npm install
+```
+
+### 2. Aktifkan Google Apps Script API
+
+Buka https://script.google.com/home/usersettings dan aktifkan **Google Apps Script API**.
+
+### 3. Login & Hubungkan Project Apps Script
+
+Untuk membuat project Apps Script baru:
+
+```powershell
+npm run clasp:login
+npm run clasp:create
+```
+
+Atau jika sudah memiliki Script ID, salin `.clasp.json.example` menjadi `.clasp.json` lalu isi `scriptId`.
+
+### 4. Push & Deploy
+
+```powershell
+npm run clasp:push
+npm run clasp:open
+```
+
+---
+
+## Tahapan Pengembangan (Roadmap)
+
+| Tahap | Fokus | Status |
+|---|---|---|
+| Stage 1 | Setup project, Antigravity, clasp, dan Git | Selesai |
+| Stage 2 | Desain database Google Sheets (19 entitas + Setup & Seed) | Berikutnya |
+| Stage 3 | Backend core dan utilitas (`Database.gs`, `LockService`, `CacheService`) | Menunggu |
+| Stage 4 | Authentication dan authorization (Login email/password, RBAC, BR-06) | Menunggu |
+| Stage 5 | Frontend layout dan dashboard per role | Menunggu |
+| Stage 6 | Program management | Menunggu |
+| Stage 7 | Approval workflow (Keimaman) | Menunggu |
+| Stage 8 | Budget management dan budget revision | Menunggu |
+| Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Menunggu |
+| Stage 10 | Monitoring program | Menunggu |
+| Stage 11 | Evaluation | Menunggu |
+| Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Menunggu |
+| Stage 13 | Audit log | Menunggu |
+| Stage 14 | Pengujian integrasi dan keamanan | Menunggu |
+| Stage 15 | Deployment dan evaluasi penggunaan | Menunggu |

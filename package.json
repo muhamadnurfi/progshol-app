@@ -1,0 +1,21 @@
+{
+  "name": "workplan-gas",
+  "version": "0.1.0",
+  "description": "WorkPlan - Web-Based Annual Work Program Management System (Google Apps Script + Google Sheets + Google Drive)",
+  "private": true,
+  "scripts": {
+    "clasp:login": "clasp login",
+    "clasp:create": "clasp create --type webapp --title \"WorkPlan\" --rootDir ./src",
+    "clasp:status": "clasp status",
+    "clasp:push": "clasp push",
+    "clasp:push:watch": "clasp push --watch",
+    "clasp:pull": "clasp pull",
+    "clasp:open": "clasp open",
+    "clasp:deploy": "clasp deploy",
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.4.2",
+    "@types/google-apps-script": "^1.0.94"
+  }
+}

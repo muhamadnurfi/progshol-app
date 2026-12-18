@@ -1,0 +1,5 @@
+# Ignore everything by default, then allow GAS source files inside rootDir (src)
+**/**
+!appsscript.json
+!**/*.gs
+!**/*.html

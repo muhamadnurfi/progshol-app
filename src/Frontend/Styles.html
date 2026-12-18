@@ -1,0 +1,95 @@
+<style>
+  :root {
+    --wp-bg: #f4f6f9;
+    --wp-surface: #ffffff;
+    --wp-text: #1e293b;
+    --wp-muted: #64748b;
+    --wp-primary: #0f766e;
+    --wp-primary-hover: #0d9488;
+    --wp-border: #e2e8f0;
+    --wp-radius: 12px;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--wp-bg);
+    color: var(--wp-text);
+    line-height: 1.5;
+  }
+
+  .wp-shell {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .wp-stage-card {
+    width: 100%;
+    max-width: 560px;
+    background: var(--wp-surface);
+    border: 1px solid var(--wp-border);
+    border-radius: var(--wp-radius);
+    padding: 32px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  }
+
+  .wp-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #ccfbf1;
+    color: #115e59;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+
+  .wp-stage-card h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+  }
+
+  .wp-version {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--wp-muted);
+  }
+
+  .wp-subtitle {
+    margin: 0 0 20px;
+    color: var(--wp-muted);
+    font-size: 14px;
+  }
+
+  .wp-status-box {
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid var(--wp-border);
+    font-size: 13px;
+    margin-bottom: 16px;
+    white-space: pre-wrap;
+  }
+
+  .wp-btn {
+    border: none;
+    border-radius: 8px;
+    background: var(--wp-primary);
+    color: #ffffff;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .wp-btn:hover {
+    background: var(--wp-primary-hover);
+  }
+</style>

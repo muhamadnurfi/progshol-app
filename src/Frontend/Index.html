@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <base target="_top" />
+  <title><?= appName ?> — Sistem Manajemen Program Kerja Tahunan</title>
+  <?!= include('Frontend/Styles'); ?>
+</head>
+<body>
+  <div id="app" class="wp-shell">
+    <main class="wp-stage-card">
+      <div class="wp-badge"><?= stage ?></div>
+      <h1><?= appName ?> <span class="wp-version">v<?= appVersion ?></span></h1>
+      <p class="wp-subtitle">
+        Web-Based Annual Work Program Management System berbasis Google Apps Script, Google Sheets, dan Google Drive.
+      </p>
+
+      <div id="status-box" class="wp-status-box">
+        Memeriksa koneksi ke backend Google Apps Script...
+      </div>
+
+      <button id="btn-ping" class="wp-btn" type="button">Uji Koneksi Backend</button>
+    </main>
+  </div>
+
+  <?!= include('Frontend/Components'); ?>
+  <?!= include('Frontend/Pages/Dashboard'); ?>
+  <?!= include('Frontend/Pages/Programs'); ?>
+  <?!= include('Frontend/Pages/Approvals'); ?>
+  <?!= include('Frontend/Pages/Budgets'); ?>
+  <?!= include('Frontend/Pages/Monitoring'); ?>
+  <?!= include('Frontend/Pages/Evaluations'); ?>
+  <?!= include('Frontend/Pages/Reports'); ?>
+  <?!= include('Frontend/Scripts'); ?>
+</body>
+</html>

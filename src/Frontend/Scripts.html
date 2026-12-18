@@ -1,0 +1,59 @@
+<script>
+  /**
+   * WorkPlan - Frontend Runtime & GAS API Bridge
+   * Helper panggilan google.script.run terpusat dengan Promise.
+   */
+  window.WorkPlan = window.WorkPlan || {};
+
+  window.WorkPlan.api = {
+    call: function (action, payload) {
+      var token = sessionStorage.getItem('wp_session_token') || '';
+      return new Promise(function (resolve, reject) {
+        if (typeof google === 'undefined' || !google.script || !google.script.run) {
+          reject(new Error('google.script.run tidak tersedia di lingkungan ini.'));
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(function (res) {
+            if (res && res.ok) {
+              resolve(res.data);
+            } else {
+              var msg = (res && res.error && res.error.message) || 'Terjadi kesalahan.';
+              reject(new Error(msg));
+            }
+          })
+          .withFailureHandler(function (err) {
+            reject(err || new Error('Gagal menghubungi server.'));
+          })
+          .apiDispatch(action, payload || {}, token);
+      });
+    }
+  };
+
+  (function initStage1HealthCheck() {
+    var statusBox = document.getElementById('status-box');
+    var btnPing = document.getElementById('btn-ping');
+
+    function runPing() {
+      if (!statusBox) return;
+      statusBox.textContent = 'Menghubungi backend Apps Script...';
+      window.WorkPlan.api
+        .call('system.ping')
+        .then(function (data) {
+          statusBox.textContent =
+            'Backend terhubung.\n' +
+            'Aplikasi : ' + data.app + ' v' + data.version + '\n' +
+            'Tahap    : ' + data.stage + '\n' +
+            'Waktu    : ' + data.serverTime + ' (' + data.timezone + ')';
+        })
+        .catch(function (err) {
+          statusBox.textContent = 'Status: ' + (err.message || err);
+        });
+    }
+
+    if (btnPing) {
+      btnPing.addEventListener('click', runPing);
+    }
+    runPing();
+  })();
+</script>
