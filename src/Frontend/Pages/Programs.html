@@ -1,2 +1,494 @@
-<!-- WorkPlan - Halaman Manajemen Program Kerja (Stage 6) -->
-<template id="page-programs"></template>
+<!-- WorkPlan - Halaman Manajemen Program Kerja (PRD 4.3) -->
+<script>
+  window.WorkPlan = window.WorkPlan || {};
+  window.WorkPlan.pages = window.WorkPlan.pages || {};
+
+  window.WorkPlan.pages.programs = (function () {
+    var filters = { search: '', divisionId: 'ALL', status: 'ALL' };
+    var currentCtx = null;
+
+    function canCreate(user) {
+      return user.role === 'ADMIN' || user.role === 'KEIMAMAN' || user.role === 'USER_DIVISI';
+    }
+
+    function canEditProgram(user, program) {
+      if (program.status !== 'Draft' && program.status !== 'Revisi') return false;
+      if (user.role === 'ADMIN') return true;
+      if (user.role === 'KEIMAMAN' && program.divisionId === 'DIV-KEIMAMAN') return true;
+      if (user.role === 'USER_DIVISI' && program.divisionId === user.divisionId) return true;
+      return false;
+    }
+
+    function render(container, ctx) {
+      currentCtx = ctx;
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      var user = ctx.user;
+
+      var scoped = store.data.programs.filter(function (p) {
+        if (p.workYearId !== ctx.workYearId) return false;
+        if (user.role === 'USER_DIVISI' && p.divisionId !== user.divisionId) return false;
+        return true;
+      });
+
+      var filtered = scoped.filter(function (p) {
+        if (filters.divisionId !== 'ALL' && p.divisionId !== filters.divisionId) return false;
+        if (filters.status !== 'ALL' && p.status !== filters.status) return false;
+        if (filters.search) {
+          var q = filters.search.toLowerCase();
+          var hay = (p.id + ' ' + p.name + ' ' + p.picName + ' ' + p.description).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      var showDivFilter = user.role !== 'USER_DIVISI';
+      var titleText = user.role === 'USER_DIVISI' ? 'Program Kerja Saya' : 'Daftar Program Kerja';
+      if (ctx.route === 'program-submission') titleText = 'Pengajuan Program Kerja';
+
+      var html =
+        '<div class="wp-section-header">' +
+          '<div>' +
+            '<h2 class="wp-section-title">' + titleText + '</h2>' +
+            '<p class="wp-section-desc">Kelola rencana kegiatan, PIC, divisi pendukung, dan rincian anggaran per kebutuhan (' + ui.escapeHtml(ctx.workYearName) + ').</p>' +
+          '</div>' +
+          (canCreate(user)
+            ? '<button class="wp-btn wp-btn-primary" id="btn-create-program">+ Buat Program Kerja</button>'
+            : '') +
+        '</div>' +
+        '<div class="wp-toolbar">' +
+          '<div class="wp-toolbar-filters">' +
+            '<input type="search" id="prg-filter-search" class="wp-input wp-input-sm" style="min-width:220px;" placeholder="Cari nama, ID, atau PIC..." value="' + ui.escapeHtml(filters.search) + '" />' +
+            (showDivFilter
+              ? '<select id="prg-filter-div" class="wp-select wp-select-sm">' +
+                  '<option value="ALL">Semua Divisi</option>' +
+                  store.data.divisions.map(function (d) {
+                    return '<option value="' + d.id + '"' + (filters.divisionId === d.id ? ' selected' : '') + '>' + ui.escapeHtml(d.name) + '</option>';
+                  }).join('') +
+                '</select>'
+              : '') +
+            '<select id="prg-filter-status" class="wp-select wp-select-sm">' +
+              '<option value="ALL">Semua Status</option>' +
+              ['Draft', 'Diajukan', 'Revisi', 'Ditolak', 'Disetujui', 'Berlangsung', 'Selesai'].map(function (s) {
+                return '<option value="' + s + '"' + (filters.status === s ? ' selected' : '') + '>' + s + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<span class="wp-help-text" style="margin:0;">Menampilkan <strong>' + filtered.length + '</strong> dari ' + scoped.length + ' program</span>' +
+        '</div>' +
+        '<div class="wp-card"><div class="wp-card-body" style="padding:0;">';
+
+      if (!filtered.length) {
+        html += '<div class="wp-empty"><strong>Tidak ada program ditemukan</strong>Ubah kata kunci filter atau buat program kerja baru.</div>';
+      } else {
+        html +=
+          '<div class="wp-table-wrap"><table class="wp-table">' +
+            '<thead><tr>' +
+              '<th>ID & Nama Program</th>' +
+              '<th>Divisi & PIC</th>' +
+              '<th>Jadwal</th>' +
+              '<th class="text-right">Anggaran</th>' +
+              '<th>Status</th>' +
+              '<th>Progres</th>' +
+              '<th class="text-right">Aksi</th>' +
+            '</tr></thead><tbody>' +
+            filtered.map(function (p) {
+              var totalBdg = store.calcBudgetTotal(p.budgets);
+              var editable = canEditProgram(user, p);
+              var supportLabels = (p.supportingDivisionIds || []).map(function (id) { return store.getDivisionName(id); }).join(', ');
+              return (
+                '<tr>' +
+                  '<td>' +
+                    '<div class="font-mono" style="color:var(--wp-muted);">' + ui.escapeHtml(p.id) + (p.archived ? ' · Arsip' : '') + '</div>' +
+                    '<strong>' + ui.escapeHtml(p.name) + '</strong>' +
+                    (supportLabels ? '<div class="wp-help-text">Pendukung: ' + ui.escapeHtml(supportLabels) + '</div>' : '') +
+                  '</td>' +
+                  '<td>' +
+                    '<div>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</div>' +
+                    '<div class="wp-help-text">PIC: ' + ui.escapeHtml(p.picName) + '</div>' +
+                  '</td>' +
+                  '<td style="white-space:nowrap;">' + ui.formatDate(p.startDate) + '<div class="wp-help-text">s/d ' + ui.formatDate(p.endDate) + '</div></td>' +
+                  '<td class="text-right font-bold">' + ui.formatRupiah(totalBdg) +
+                    (p.approvedBudgetTotal > 0 ? '<div class="wp-help-text">Disetujui: ' + ui.formatRupiah(p.approvedBudgetTotal) + '</div>' : '') +
+                  '</td>' +
+                  '<td>' + ui.statusBadge(p.status) + '</td>' +
+                  '<td>' + ui.progressBar(p.progress, store.isProgramDelayed(p)) + '</td>' +
+                  '<td class="text-right"><div class="wp-btn-group" style="justify-content:flex-end;">' +
+                    '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-detail="' + p.id + '">Detail</button>' +
+                    (editable ? '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-edit="' + p.id + '">Ubah</button>' : '') +
+                    (editable ? '<button class="wp-btn wp-btn-primary wp-btn-sm" data-submit="' + p.id + '">Ajukan</button>' : '') +
+                    (editable && p.status === 'Draft' ? '<button class="wp-btn wp-btn-ghost wp-btn-sm" style="color:var(--wp-danger);" data-delete="' + p.id + '">Hapus</button>' : '') +
+                  '</div></td>' +
+                '</tr>'
+              );
+            }).join('') +
+            '</tbody></table></div>';
+      }
+
+      html += '</div></div>';
+      container.innerHTML = html;
+
+      // Bind filters
+      var searchEl = document.getElementById('prg-filter-search');
+      if (searchEl) {
+        searchEl.addEventListener('input', function () {
+          filters.search = searchEl.value;
+          render(container, ctx);
+        });
+      }
+      var divEl = document.getElementById('prg-filter-div');
+      if (divEl) {
+        divEl.addEventListener('change', function () {
+          filters.divisionId = divEl.value;
+          render(container, ctx);
+        });
+      }
+      var stEl = document.getElementById('prg-filter-status');
+      if (stEl) {
+        stEl.addEventListener('change', function () {
+          filters.status = stEl.value;
+          render(container, ctx);
+        });
+      }
+
+      // Bind create button
+      var createBtn = document.getElementById('btn-create-program');
+      if (createBtn) {
+        createBtn.addEventListener('click', function () { openFormModal(null); });
+      }
+
+      // Bind row buttons
+      container.querySelectorAll('[data-detail]').forEach(function (btn) {
+        btn.addEventListener('click', function () { openDetailModal(btn.getAttribute('data-detail')); });
+      });
+      container.querySelectorAll('[data-edit]').forEach(function (btn) {
+        btn.addEventListener('click', function () { openFormModal(btn.getAttribute('data-edit')); });
+      });
+      container.querySelectorAll('[data-submit]').forEach(function (btn) {
+        btn.addEventListener('click', function () { submitProgram(btn.getAttribute('data-submit')); });
+      });
+      container.querySelectorAll('[data-delete]').forEach(function (btn) {
+        btn.addEventListener('click', function () { deleteDraft(btn.getAttribute('data-delete')); });
+      });
+    }
+
+    function submitProgram(programId) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var p = store.data.programs.find(function (x) { return x.id === programId; });
+      if (!p) return;
+      if (!p.budgets || !p.budgets.length) {
+        ui.toast('Program wajib memiliki minimal 1 komponen anggaran (BR-09).', 'error');
+        return;
+      }
+      var prev = p.status;
+      p.status = 'Diajukan';
+      store.addAudit(currentCtx.user, 'PROGRAM_SUBMIT', p.id, prev, 'Diajukan');
+      ui.toast('Program "' + p.name + '" berhasil diajukan ke Keimaman.', 'success');
+      window.WorkPlan.app.rerender();
+    }
+
+    function deleteDraft(programId) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var idx = store.data.programs.findIndex(function (x) { return x.id === programId && x.status === 'Draft'; });
+      if (idx === -1) return;
+      var removed = store.data.programs.splice(idx, 1)[0];
+      store.addAudit(currentCtx.user, 'PROGRAM_DELETE_DRAFT', removed.id, 'Draft', 'Deleted');
+      ui.toast('Draft program "' + removed.name + '" dihapus.', 'info');
+      window.WorkPlan.app.rerender();
+    }
+
+    function openDetailModal(programId) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var p = store.data.programs.find(function (x) { return x.id === programId; });
+      if (!p) return;
+
+      var approvals = store.data.approvals.filter(function (a) { return a.programId === p.id; });
+      var reviews = store.data.budgetReviews.filter(function (r) { return r.programId === p.id; });
+      var progress = store.data.progressLogs.filter(function (l) { return l.programId === p.id; });
+      var evalData = store.getEvaluation(p.id);
+      var totalBudget = store.calcBudgetTotal(p.budgets);
+      var realized = store.getRealizationTotal(p.id);
+
+      var bodyHtml =
+        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;">' +
+          '<div><span class="font-mono" style="color:var(--wp-muted);">' + ui.escapeHtml(p.id) + '</span> ' + ui.statusBadge(p.status) + '</div>' +
+          '<div style="min-width:180px;">' + ui.progressBar(p.progress, store.isProgramDelayed(p)) + '</div>' +
+        '</div>' +
+        '<div class="wp-detail-grid">' +
+          '<div class="wp-detail-item"><label>Divisi Penanggung Jawab</label><div>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</div></div>' +
+          '<div class="wp-detail-item"><label>Divisi Pendukung</label><div>' + ((p.supportingDivisionIds || []).length ? p.supportingDivisionIds.map(store.getDivisionName).join(', ') : '-') + '</div></div>' +
+          '<div class="wp-detail-item"><label>PIC Utama</label><div>' + ui.escapeHtml(p.picName) + '</div></div>' +
+          '<div class="wp-detail-item"><label>Anggota Pelaksana</label><div>' + ((p.members || []).length ? ui.escapeHtml(p.members.join(', ')) : '-') + '</div></div>' +
+          '<div class="wp-detail-item"><label>Jadwal Pelaksanaan</label><div>' + ui.formatDate(p.startDate) + ' s/d ' + ui.formatDate(p.endDate) + '</div></div>' +
+          '<div class="wp-detail-item"><label>Sasaran Peserta</label><div>' + ui.escapeHtml(p.targetAudience || '-') + '</div></div>' +
+        '</div>' +
+        '<div class="wp-form-group"><div class="wp-label">Deskripsi & Tujuan</div><div style="font-size:13px;color:var(--wp-text-secondary);">' + ui.escapeHtml(p.description) + '<br/><strong>Tujuan:</strong> ' + ui.escapeHtml(p.objective) + '<br/><strong>Output:</strong> ' + ui.escapeHtml(p.expectedOutput) + '</div></div>' +
+        '<div class="wp-form-group"><div class="wp-label">Rincian Anggaran (BR-09 & BR-10)</div>' +
+          '<div class="wp-table-wrap"><table class="wp-table"><thead><tr><th>Kebutuhan</th><th>Deskripsi</th><th class="text-right">Qty</th><th class="text-right">Harga Satuan</th><th class="text-right">Total</th></tr></thead><tbody>' +
+          p.budgets.map(function (b) {
+            return '<tr><td><strong>' + ui.escapeHtml(b.name) + '</strong></td><td>' + ui.escapeHtml(b.description) + '</td><td class="text-right">' + b.qty + ' ' + ui.escapeHtml(b.unit) + '</td><td class="text-right">' + ui.formatRupiah(b.unitPrice) + '</td><td class="text-right font-bold">' + ui.formatRupiah(b.qty * b.unitPrice) + '</td></tr>';
+          }).join('') +
+          '</tbody></table></div>' +
+          '<div class="wp-budget-total-bar"><span>Total Diajukan: ' + ui.formatRupiah(totalBudget) + ' · Disetujui: ' + ui.formatRupiah(p.approvedBudgetTotal) + '</span><span>Realisasi: ' + ui.formatRupiah(realized) + '</span></div>' +
+        '</div>' +
+        '<div class="wp-grid-2" style="margin-bottom:0;">' +
+          '<div><div class="wp-label">Riwayat Keputusan Keimaman</div>' +
+            (approvals.length
+              ? '<ul class="wp-timeline">' + approvals.map(function (a) {
+                  return '<li class="wp-timeline-item"><span class="wp-timeline-dot"></span><div class="wp-timeline-title">' + ui.statusBadge(a.decision) + ' oleh ' + ui.escapeHtml(a.deciderName) + '</div><div class="wp-timeline-meta">' + ui.formatDateTime(a.createdAt) + '</div><div class="wp-timeline-note">' + ui.escapeHtml(a.note) + '</div></li>';
+                }).join('') + '</ul>'
+              : '<div class="wp-help-text">Belum ada keputusan Keimaman.</div>') +
+          '</div>' +
+          '<div><div class="wp-label">Catatan Pemeriksaan Keuangan & Progres</div>' +
+            (reviews.length
+              ? reviews.map(function (r) {
+                  return '<div class="wp-alert wp-alert-info" style="margin-bottom:8px;">' + ui.statusBadge(r.status) + ' <strong>' + ui.escapeHtml(r.reviewerName) + '</strong><br/>' + ui.escapeHtml(r.note) + '</div>';
+                }).join('')
+              : '<div class="wp-help-text" style="margin-bottom:8px;">Belum ada catatan pemeriksaan Keuangan.</div>') +
+            (progress.length
+              ? '<div class="wp-timeline-note"><strong>Progres terakhir (' + progress[progress.length - 1].percent + '%):</strong> ' + ui.escapeHtml(progress[progress.length - 1].note) + '</div>'
+              : '') +
+            (evalData
+              ? '<div class="wp-timeline-note" style="margin-top:8px;"><strong>Evaluasi (' + ui.escapeHtml(evalData.status) + '):</strong> ' + ui.escapeHtml(evalData.executionResult) + '</div>'
+              : '') +
+          '</div>' +
+        '</div>';
+
+      ui.openModal({
+        title: p.name,
+        bodyHtml: bodyHtml,
+        footerHtml: '<button type="button" class="wp-btn wp-btn-secondary" id="modal-btn-close">Tutup</button>',
+        large: true,
+        onMount: function () {
+          document.getElementById('modal-btn-close').addEventListener('click', ui.closeModal);
+        }
+      });
+    }
+
+    function openFormModal(programId) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var user = currentCtx.user;
+      var existing = programId ? store.data.programs.find(function (x) { return x.id === programId; }) : null;
+
+      var defaultDiv = existing ? existing.divisionId : (user.divisionId || 'DIV-PENEROBOS');
+      var budgetRows = existing && existing.budgets.length
+        ? existing.budgets.map(function (b) { return Object.assign({}, b); })
+        : [{ id: 'TMP-1', name: 'Konsumsi', description: '', qty: 1, unit: 'paket', unitPrice: 0 }];
+
+      var selectableDivisions = user.role === 'USER_DIVISI'
+        ? store.data.divisions.filter(function (d) { return d.id === user.divisionId; })
+        : store.data.divisions.filter(function (d) { return d.id !== 'DIV-KEUANGAN'; });
+
+      var bodyHtml =
+        '<form id="wp-program-form">' +
+          '<div class="wp-form-group">' +
+            '<label class="wp-label">Nama Program Kerja <span class="req">*</span></label>' +
+            '<input class="wp-input" id="f-name" required value="' + ui.escapeHtml(existing ? existing.name : '') + '" placeholder="Contoh: Pengajian Akbar Triwulan II" />' +
+          '</div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group">' +
+              '<label class="wp-label">Divisi Penanggung Jawab Utama (BR-01) <span class="req">*</span></label>' +
+              '<select class="wp-select" id="f-div">' +
+                selectableDivisions.map(function (d) {
+                  return '<option value="' + d.id + '"' + (defaultDiv === d.id ? ' selected' : '') + '>' + ui.escapeHtml(d.name) + '</option>';
+                }).join('') +
+              '</select>' +
+            '</div>' +
+            '<div class="wp-form-group">' +
+              '<label class="wp-label">PIC Utama (BR-03) <span class="req">*</span></label>' +
+              '<input class="wp-input" id="f-pic" required value="' + ui.escapeHtml(existing ? existing.picName : user.name) + '" placeholder="Nama 1 penanggung jawab utama" />' +
+            '</div>' +
+          '</div>' +
+          '<div class="wp-form-group">' +
+            '<label class="wp-label">Divisi Pendukung (Opsional — BR-02)</label>' +
+            '<div class="wp-checkbox-group">' +
+              store.data.divisions.map(function (d) {
+                var checked = existing && (existing.supportingDivisionIds || []).indexOf(d.id) !== -1;
+                return '<label class="wp-checkbox-item"><input type="checkbox" name="supportDiv" value="' + d.id + '"' + (checked ? ' checked' : '') + ' /> ' + ui.escapeHtml(d.name) + '</label>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Tanggal Mulai <span class="req">*</span></label><input type="date" class="wp-input" id="f-start" required value="' + ui.escapeHtml(existing ? existing.startDate : '2026-09-01') + '" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Tanggal Selesai <span class="req">*</span></label><input type="date" class="wp-input" id="f-end" required value="' + ui.escapeHtml(existing ? existing.endDate : '2026-09-30') + '" /></div>' +
+          '</div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Anggota Pelaksana (pisahkan koma — BR-04)</label><input class="wp-input" id="f-members" value="' + ui.escapeHtml(existing ? (existing.members || []).join(', ') : '') + '" placeholder="Nama 1, Nama 2, Nama 3" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Sasaran Peserta / Penerima Manfaat</label><input class="wp-input" id="f-target" value="' + ui.escapeHtml(existing ? existing.targetAudience : '') + '" placeholder="Contoh: 100 peserta muda-mudi" /></div>' +
+          '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Deskripsi Program <span class="req">*</span></label><textarea class="wp-textarea" id="f-desc" required placeholder="Jelaskan ruang lingkup kegiatan...">' + ui.escapeHtml(existing ? existing.description : '') + '</textarea></div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Tujuan Pelaksanaan</label><textarea class="wp-textarea" id="f-obj" style="min-height:64px;">' + ui.escapeHtml(existing ? existing.objective : '') + '</textarea></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Output yang Diharapkan</label><textarea class="wp-textarea" id="f-output" style="min-height:64px;">' + ui.escapeHtml(existing ? existing.expectedOutput : '') + '</textarea></div>' +
+          '</div>' +
+          '<div class="wp-form-group">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+              '<label class="wp-label" style="margin:0;">Rincian Kebutuhan Anggaran (BR-09 & BR-10) <span class="req">*</span></label>' +
+              '<button type="button" class="wp-btn wp-btn-secondary wp-btn-sm" id="btn-add-budget-row">+ Tambah Komponen</button>' +
+            '</div>' +
+            '<div id="budget-rows-container"></div>' +
+            '<div class="wp-budget-total-bar"><span>Total Anggaran Program (Otomatis)</span><span id="budget-grand-total">Rp0</span></div>' +
+          '</div>' +
+        '</form>';
+
+      var footerHtml =
+        '<button type="button" class="wp-btn wp-btn-secondary" id="btn-cancel-prg">Batal</button>' +
+        '<button type="button" class="wp-btn wp-btn-secondary" id="btn-save-draft">Simpan Draft</button>' +
+        '<button type="button" class="wp-btn wp-btn-primary" id="btn-save-submit">Simpan & Ajukan</button>';
+
+      ui.openModal({
+        title: existing ? 'Ubah Program Kerja — ' + existing.id : 'Buat Program Kerja Baru',
+        bodyHtml: bodyHtml,
+        footerHtml: footerHtml,
+        large: true,
+        onMount: function () {
+          function renderBudgetRows() {
+            var wrap = document.getElementById('budget-rows-container');
+            wrap.innerHTML = budgetRows.map(function (row, idx) {
+              var sub = (Number(row.qty) || 0) * (Number(row.unitPrice) || 0);
+              return (
+                '<div class="wp-budget-row-grid" data-idx="' + idx + '">' +
+                  '<input class="wp-input wp-input-sm" data-field="name" placeholder="Komponen (Konsumsi)" value="' + ui.escapeHtml(row.name) + '" />' +
+                  '<input class="wp-input wp-input-sm" data-field="description" placeholder="Keterangan kebutuhan" value="' + ui.escapeHtml(row.description) + '" />' +
+                  '<input type="number" min="1" class="wp-input wp-input-sm" data-field="qty" placeholder="Qty" value="' + row.qty + '" />' +
+                  '<input class="wp-input wp-input-sm" data-field="unit" placeholder="Satuan" value="' + ui.escapeHtml(row.unit) + '" />' +
+                  '<input type="number" min="0" step="1000" class="wp-input wp-input-sm" data-field="unitPrice" placeholder="Harga satuan" value="' + row.unitPrice + '" />' +
+                  '<div class="text-right font-bold" style="font-size:12.5px;" data-subtotal="' + idx + '">' + ui.formatRupiah(sub) + '</div>' +
+                  '<button type="button" class="wp-btn wp-btn-ghost wp-btn-sm" data-remove-row="' + idx + '" title="Hapus baris" style="color:var(--wp-danger);padding:4px 8px;">&times;</button>' +
+                '</div>'
+              );
+            }).join('');
+
+            wrap.querySelectorAll('input').forEach(function (inp) {
+              inp.addEventListener('input', function () {
+                var idx = Number(inp.parentNode.getAttribute('data-idx'));
+                var field = inp.getAttribute('data-field');
+                budgetRows[idx][field] = (field === 'qty' || field === 'unitPrice') ? Number(inp.value) || 0 : inp.value;
+                var subEl = wrap.querySelector('[data-subtotal="' + idx + '"]');
+                if (subEl) subEl.textContent = ui.formatRupiah(budgetRows[idx].qty * budgetRows[idx].unitPrice);
+                updateTotal();
+              });
+            });
+
+            wrap.querySelectorAll('[data-remove-row]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                if (budgetRows.length <= 1) {
+                  ui.toast('Minimal harus ada 1 komponen anggaran.', 'warning');
+                  return;
+                }
+                budgetRows.splice(Number(btn.getAttribute('data-remove-row')), 1);
+                renderBudgetRows();
+              });
+            });
+
+            updateTotal();
+          }
+
+          function updateTotal() {
+            var total = store.calcBudgetTotal(budgetRows);
+            var el = document.getElementById('budget-grand-total');
+            if (el) el.textContent = ui.formatRupiah(total);
+          }
+
+          renderBudgetRows();
+
+          document.getElementById('btn-add-budget-row').addEventListener('click', function () {
+            budgetRows.push({ id: 'TMP-' + Date.now(), name: '', description: '', qty: 1, unit: 'paket', unitPrice: 0 });
+            renderBudgetRows();
+          });
+          document.getElementById('btn-cancel-prg').addEventListener('click', ui.closeModal);
+          document.getElementById('btn-save-draft').addEventListener('click', function () { saveForm('Draft'); });
+          document.getElementById('btn-save-submit').addEventListener('click', function () { saveForm('Diajukan'); });
+
+          function saveForm(targetStatus) {
+            var name = document.getElementById('f-name').value.trim();
+            var divisionId = document.getElementById('f-div').value;
+            var picName = document.getElementById('f-pic').value.trim();
+            var startDate = document.getElementById('f-start').value;
+            var endDate = document.getElementById('f-end').value;
+            var desc = document.getElementById('f-desc').value.trim();
+
+            if (!name || !picName || !startDate || !endDate || !desc) {
+              ui.toast('Lengkapi seluruh field wajib (Nama, PIC, Tanggal, Deskripsi).', 'error');
+              return;
+            }
+            if (endDate < startDate) {
+              ui.toast('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.', 'error');
+              return;
+            }
+            var validBudgets = budgetRows.filter(function (b) { return b.name.trim() !== ''; });
+            if (!validBudgets.length) {
+              ui.toast('Isi minimal 1 komponen anggaran (BR-09).', 'error');
+              return;
+            }
+
+            var supportDivs = Array.from(document.querySelectorAll('input[name="supportDiv"]:checked'))
+              .map(function (c) { return c.value; })
+              .filter(function (id) { return id !== divisionId; });
+
+            var members = document.getElementById('f-members').value
+              .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+
+            var payload = {
+              name: name,
+              divisionId: divisionId,
+              supportingDivisionIds: supportDivs,
+              picName: picName,
+              members: members,
+              startDate: startDate,
+              endDate: endDate,
+              targetAudience: document.getElementById('f-target').value.trim(),
+              description: desc,
+              objective: document.getElementById('f-obj').value.trim(),
+              expectedOutput: document.getElementById('f-output').value.trim(),
+              budgets: validBudgets.map(function (b, i) {
+                return {
+                  id: b.id && b.id.indexOf('BDG-') === 0 ? b.id : 'BDG-' + Date.now() + '-' + i,
+                  name: b.name.trim(),
+                  description: b.description.trim(),
+                  qty: Number(b.qty) || 1,
+                  unit: b.unit.trim() || 'paket',
+                  unitPrice: Number(b.unitPrice) || 0
+                };
+              })
+            };
+
+            if (existing) {
+              var oldStatus = existing.status;
+              Object.assign(existing, payload);
+              existing.status = targetStatus;
+              store.addAudit(user, targetStatus === 'Diajukan' ? 'PROGRAM_RESUBMIT' : 'PROGRAM_UPDATE', existing.id, oldStatus, targetStatus);
+              ui.toast('Program kerja berhasil diperbarui.', 'success');
+            } else {
+              var newId = 'PRG-' + currentCtx.workYearNumber + '-' + String(store.data.programs.length + 1).padStart(3, '0');
+              store.data.programs.unshift(Object.assign({
+                id: newId,
+                workYearId: currentCtx.workYearId,
+                status: targetStatus,
+                progress: 0,
+                createdBy: user.id,
+                archived: false,
+                attachments: [],
+                approvedBudgetTotal: 0
+              }, payload));
+              store.addAudit(user, targetStatus === 'Diajukan' ? 'PROGRAM_CREATE_SUBMIT' : 'PROGRAM_CREATE_DRAFT', newId, '-', targetStatus);
+              ui.toast('Program "' + name + '" berhasil ' + (targetStatus === 'Diajukan' ? 'diajukan.' : 'disimpan sebagai draft.'), 'success');
+            }
+
+            ui.closeModal();
+            window.WorkPlan.app.rerender();
+          }
+        }
+      });
+    }
+
+    return {
+      render: render,
+      openCreateModal: function () { openFormModal(null); }
+    };
+  })();
+</script>

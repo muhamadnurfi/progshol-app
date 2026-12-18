@@ -1,26 +1,24 @@
 <script>
   /**
-   * WorkPlan - Frontend Runtime & GAS API Bridge
-   * Helper panggilan google.script.run terpusat dengan Promise.
+   * WorkPlan - Application Controller, Role-Based Navigation (PRD Bagian 8) & API Bridge
    */
   window.WorkPlan = window.WorkPlan || {};
 
   window.WorkPlan.api = {
+    isGasRuntime: function () {
+      return typeof google !== 'undefined' && google.script && google.script.run;
+    },
     call: function (action, payload) {
       var token = sessionStorage.getItem('wp_session_token') || '';
       return new Promise(function (resolve, reject) {
-        if (typeof google === 'undefined' || !google.script || !google.script.run) {
-          reject(new Error('google.script.run tidak tersedia di lingkungan ini.'));
+        if (!window.WorkPlan.api.isGasRuntime()) {
+          reject(new Error('Mode Preview lokal aktif (menggunakan Mock Data).'));
           return;
         }
         google.script.run
           .withSuccessHandler(function (res) {
-            if (res && res.ok) {
-              resolve(res.data);
-            } else {
-              var msg = (res && res.error && res.error.message) || 'Terjadi kesalahan.';
-              reject(new Error(msg));
-            }
+            if (res && res.ok) resolve(res.data);
+            else reject(new Error((res && res.error && res.error.message) || 'Terjadi kesalahan.'));
           })
           .withFailureHandler(function (err) {
             reject(err || new Error('Gagal menghubungi server.'));
@@ -30,30 +28,324 @@
     }
   };
 
-  (function initStage1HealthCheck() {
-    var statusBox = document.getElementById('status-box');
-    var btnPing = document.getElementById('btn-ping');
+  window.WorkPlan.app = (function () {
+    var state = {
+      user: null,
+      route: 'dashboard',
+      workYearId: 'WY-2026'
+    };
 
-    function runPing() {
-      if (!statusBox) return;
-      statusBox.textContent = 'Menghubungi backend Apps Script...';
-      window.WorkPlan.api
-        .call('system.ping')
-        .then(function (data) {
-          statusBox.textContent =
-            'Backend terhubung.\n' +
-            'Aplikasi : ' + data.app + ' v' + data.version + '\n' +
-            'Tahap    : ' + data.stage + '\n' +
-            'Waktu    : ' + data.serverTime + ' (' + data.timezone + ')';
-        })
-        .catch(function (err) {
-          statusBox.textContent = 'Status: ' + (err.message || err);
+    /**
+     * Struktur Navigasi per Role sesuai PRD Bagian 8.
+     */
+    function getNavItems(user) {
+      var store = window.WorkPlan.mockStore;
+      var yearPrograms = store.data.programs.filter(function (p) { return p.workYearId === state.workYearId; });
+      var pendingApprovals = yearPrograms.filter(function (p) { return p.status === 'Diajukan'; }).length;
+      var pendingRevisions = store.data.budgetRevisions.filter(function (r) { return r.status === 'Menunggu Persetujuan'; }).length;
+
+      if (user.role === 'ADMIN') {
+        return [
+          { section: 'Utama' },
+          { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+          { id: 'programs', label: 'Program Kerja', icon: 'programs' },
+          { id: 'budgets', label: 'Anggaran', icon: 'budgets' },
+          { id: 'reports', label: 'Laporan', icon: 'reports' },
+          { section: 'Administrasi Sistem' },
+          { id: 'users', label: 'Manajemen Pengguna', icon: 'users' },
+          { id: 'divisions', label: 'Manajemen Divisi', icon: 'divisions' },
+          { id: 'work-years', label: 'Tahun Kerja', icon: 'years' },
+          { id: 'audit', label: 'Audit Log', icon: 'audit' },
+          { id: 'settings', label: 'Pengaturan', icon: 'settings' }
+        ];
+      }
+
+      if (user.role === 'KEIMAMAN') {
+        return [
+          { section: 'Pengawasan & Persetujuan' },
+          { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+          { id: 'programs', label: 'Seluruh Program', icon: 'programs' },
+          { id: 'approvals', label: 'Persetujuan Program', icon: 'approvals', badge: pendingApprovals },
+          { id: 'budget-revisions', label: 'Revisi Anggaran', icon: 'budgets', badge: pendingRevisions },
+          { section: 'Pelaksanaan & Hasil' },
+          { id: 'monitoring', label: 'Monitoring', icon: 'monitoring' },
+          { id: 'evaluations', label: 'Evaluasi', icon: 'evaluations' },
+          { id: 'reports', label: 'Laporan', icon: 'reports' }
+        ];
+      }
+
+      if (user.role === 'KEUANGAN') {
+        return [
+          { section: 'Pengawasan Anggaran' },
+          { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+          { id: 'budgets', label: 'Anggaran Program', icon: 'budgets' },
+          { id: 'finance-review', label: 'Pemeriksaan Anggaran', icon: 'approvals' },
+          { id: 'finance-realization', label: 'Realisasi Pengeluaran', icon: 'monitoring' },
+          { id: 'finance-reports', label: 'Laporan Keuangan', icon: 'reports' }
+        ];
+      }
+
+      // USER_DIVISI
+      return [
+        { section: 'Program Divisi' },
+        { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+        { id: 'programs', label: 'Program Kerja Saya', icon: 'programs' },
+        { id: 'program-submission', label: 'Pengajuan Program', icon: 'approvals' },
+        { id: 'monitoring', label: 'Monitoring Program', icon: 'monitoring' },
+        { id: 'evaluations', label: 'Evaluasi Program', icon: 'evaluations' }
+      ];
+    }
+
+    function getActiveWorkYear() {
+      var list = window.WorkPlan.mockStore.data.workYears;
+      return list.find(function (y) { return y.id === state.workYearId; }) || list[0];
+    }
+
+    function renderYearSelector() {
+      var sel = document.getElementById('topbar-year-select');
+      if (!sel) return;
+      var years = window.WorkPlan.mockStore.data.workYears;
+      sel.innerHTML = years.map(function (y) {
+        return '<option value="' + y.id + '"' + (y.id === state.workYearId ? ' selected' : '') + '>' +
+          y.name + (y.isActive ? ' (Aktif)' : ' (Arsip)') +
+        '</option>';
+      }).join('');
+    }
+
+    function renderDemoSwitcher() {
+      var sel = document.getElementById('demo-role-switcher');
+      if (!sel || !state.user) return;
+      var store = window.WorkPlan.mockStore;
+      sel.innerHTML = store.data.users.filter(function (u) { return u.active; }).map(function (u) {
+        var divText = u.divisionId ? ' · ' + store.getDivisionName(u.divisionId) : '';
+        return '<option value="' + u.email + '"' + (u.id === state.user.id ? ' selected' : '') + '>' +
+          u.roleLabel + divText + ' (' + u.name + ')' +
+        '</option>';
+      }).join('');
+    }
+
+    function renderSidebar() {
+      var nav = document.getElementById('wp-sidebar-nav');
+      var ui = window.WorkPlan.ui;
+      if (!nav || !state.user) return;
+
+      var items = getNavItems(state.user);
+      nav.innerHTML = items.map(function (item) {
+        if (item.section) {
+          return '<div class="wp-nav-section-label">' + ui.escapeHtml(item.section) + '</div>';
+        }
+        var active = item.id === state.route ? ' active' : '';
+        return (
+          '<button type="button" class="wp-nav-item' + active + '" data-route="' + item.id + '">' +
+            '<span class="wp-nav-left">' + ui.icon(item.icon) + '<span>' + ui.escapeHtml(item.label) + '</span></span>' +
+            (item.badge > 0 ? '<span class="wp-nav-badge">' + item.badge + '</span>' : '') +
+          '</button>'
+        );
+      }).join('');
+
+      nav.querySelectorAll('[data-route]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          navigate(btn.getAttribute('data-route'));
+          closeMobileSidebar();
         });
+      });
+
+      // Update user footer
+      var initials = state.user.name.split(' ').slice(0, 2).map(function (s) { return s[0] || ''; }).join('').toUpperCase();
+      document.getElementById('user-avatar').textContent = initials || 'WP';
+      document.getElementById('user-name').textContent = state.user.name;
+      var divLabel = state.user.divisionId ? ' · ' + window.WorkPlan.mockStore.getDivisionName(state.user.divisionId) : '';
+      document.getElementById('user-role').textContent = state.user.roleLabel + divLabel;
+      renderDemoSwitcher();
     }
 
-    if (btnPing) {
-      btnPing.addEventListener('click', runPing);
+    function renderCurrentPage() {
+      var container = document.getElementById('wp-page-content');
+      var titleEl = document.getElementById('topbar-title');
+      if (!container || !state.user) return;
+
+      var navItems = getNavItems(state.user).filter(function (i) { return !i.section; });
+      var activeItem = navItems.find(function (i) { return i.id === state.route; });
+      if (!activeItem) {
+        state.route = 'dashboard';
+        activeItem = navItems[0];
+      }
+
+      if (titleEl && activeItem) {
+        titleEl.textContent = activeItem.label;
+      }
+
+      var wy = getActiveWorkYear();
+      var ctx = {
+        user: state.user,
+        route: state.route,
+        workYearId: wy.id,
+        workYearName: wy.name,
+        workYearNumber: wy.year
+      };
+
+      var pages = window.WorkPlan.pages;
+      switch (state.route) {
+        case 'dashboard':
+          pages.dashboard.render(container, ctx);
+          break;
+        case 'programs':
+        case 'program-submission':
+          pages.programs.render(container, ctx);
+          break;
+        case 'approvals':
+        case 'budget-revisions':
+          pages.approvals.render(container, ctx);
+          break;
+        case 'budgets':
+        case 'finance-review':
+        case 'finance-realization':
+          pages.budgets.render(container, ctx);
+          break;
+        case 'monitoring':
+          pages.monitoring.render(container, ctx);
+          break;
+        case 'evaluations':
+          pages.evaluations.render(container, ctx);
+          break;
+        case 'reports':
+        case 'finance-reports':
+          pages.reports.render(container, ctx);
+          break;
+        case 'users':
+          pages.admin.renderUsers(container, ctx);
+          break;
+        case 'divisions':
+          pages.admin.renderDivisions(container, ctx);
+          break;
+        case 'work-years':
+          pages.admin.renderWorkYears(container, ctx);
+          break;
+        case 'audit':
+          pages.admin.renderAudit(container, ctx);
+          break;
+        case 'settings':
+          pages.admin.renderSettings(container, ctx);
+          break;
+        default:
+          pages.dashboard.render(container, ctx);
+      }
     }
-    runPing();
+
+    function navigate(routeId) {
+      state.route = routeId;
+      renderSidebar();
+      renderCurrentPage();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function rerender() {
+      renderYearSelector();
+      renderSidebar();
+      renderCurrentPage();
+    }
+
+    function loginByEmail(email) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var normalized = String(email || '').trim().toLowerCase();
+      var user = store.data.users.find(function (u) { return u.email.toLowerCase() === normalized; });
+
+      if (!user) {
+        ui.toast('Email tidak ditemukan. Gunakan salah satu akun demo di bawah.', 'error');
+        return;
+      }
+      if (!user.active) {
+        ui.toast('Akun ini sedang dinonaktifkan oleh Admin.', 'error');
+        return;
+      }
+
+      state.user = user;
+      state.route = 'dashboard';
+      try { sessionStorage.setItem('wp_demo_email', user.email); } catch (e) {}
+
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('view-app').classList.remove('hidden');
+      rerender();
+      ui.toast('Selamat datang, ' + user.name + ' (' + user.roleLabel + ').', 'success');
+    }
+
+    function logout() {
+      state.user = null;
+      try { sessionStorage.removeItem('wp_demo_email'); } catch (e) {}
+      document.getElementById('view-app').classList.add('hidden');
+      document.getElementById('view-login').classList.remove('hidden');
+      window.WorkPlan.ui.toast('Anda telah keluar dari aplikasi.', 'info');
+    }
+
+    function openMobileSidebar() {
+      document.getElementById('wp-sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('open');
+    }
+
+    function closeMobileSidebar() {
+      document.getElementById('wp-sidebar').classList.remove('open');
+      document.getElementById('sidebar-backdrop').classList.remove('open');
+    }
+
+    function init() {
+      var loginForm = document.getElementById('wp-login-form');
+      if (loginForm) {
+        loginForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          loginByEmail(document.getElementById('login-email').value);
+        });
+      }
+
+      document.querySelectorAll('[data-demo-email]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          loginByEmail(btn.getAttribute('data-demo-email'));
+        });
+      });
+
+      var logoutBtn = document.getElementById('btn-logout');
+      if (logoutBtn) logoutBtn.addEventListener('click', logout);
+
+      var yearSel = document.getElementById('topbar-year-select');
+      if (yearSel) {
+        yearSel.addEventListener('change', function () {
+          state.workYearId = yearSel.value;
+          rerender();
+        });
+      }
+
+      var switcher = document.getElementById('demo-role-switcher');
+      if (switcher) {
+        switcher.addEventListener('change', function () {
+          loginByEmail(switcher.value);
+        });
+      }
+
+      var menuBtn = document.getElementById('btn-menu-toggle');
+      if (menuBtn) menuBtn.addEventListener('click', openMobileSidebar);
+
+      var backdrop = document.getElementById('sidebar-backdrop');
+      if (backdrop) backdrop.addEventListener('click', closeMobileSidebar);
+
+      // Restore session if reloaded during preview
+      var saved = null;
+      try { saved = sessionStorage.getItem('wp_demo_email'); } catch (e) {}
+      if (saved) {
+        loginByEmail(saved);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+
+    return {
+      navigate: navigate,
+      rerender: rerender,
+      loginByEmail: loginByEmail,
+      logout: logout
+    };
   })();
 </script>

@@ -1,2 +1,389 @@
-<!-- WorkPlan - Halaman Dashboard per Role (Stage 5) -->
-<template id="page-dashboard"></template>
+<!-- WorkPlan - Halaman Dashboard per Role (PRD 4.2) -->
+<script>
+  window.WorkPlan = window.WorkPlan || {};
+  window.WorkPlan.pages = window.WorkPlan.pages || {};
+
+  window.WorkPlan.pages.dashboard = (function () {
+    var activeCharts = [];
+
+    function destroyCharts() {
+      activeCharts.forEach(function (c) {
+        try { c.destroy(); } catch (e) {}
+      });
+      activeCharts = [];
+    }
+
+    function render(container, ctx) {
+      destroyCharts();
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      var user = ctx.user;
+      var yearId = ctx.workYearId;
+
+      var allPrograms = store.data.programs.filter(function (p) { return p.workYearId === yearId; });
+      var programs = user.role === 'USER_DIVISI'
+        ? allPrograms.filter(function (p) { return p.divisionId === user.divisionId; })
+        : allPrograms;
+
+      var byStatus = {};
+      ['Draft', 'Diajukan', 'Revisi', 'Ditolak', 'Disetujui', 'Berlangsung', 'Selesai'].forEach(function (s) {
+        byStatus[s] = programs.filter(function (p) { return p.status === s; }).length;
+      });
+
+      var totalProposed = programs.reduce(function (s, p) { return s + store.calcBudgetTotal(p.budgets); }, 0);
+      var totalApproved = programs.reduce(function (s, p) { return s + (Number(p.approvedBudgetTotal) || 0); }, 0);
+      var totalRealized = programs.reduce(function (s, p) { return s + store.getRealizationTotal(p.id); }, 0);
+      var remainingBudget = Math.max(0, totalApproved - totalRealized);
+      var delayedPrograms = programs.filter(function (p) { return store.isProgramDelayed(p); });
+      var pendingBudgetReviews = allPrograms.filter(function (p) {
+        if (['Disetujui', 'Berlangsung', 'Selesai'].indexOf(p.status) === -1) return false;
+        var rev = store.getLatestReview(p.id);
+        return !rev || rev.status === 'Perlu Klarifikasi';
+      });
+      var finishedPrograms = programs.filter(function (p) { return p.status === 'Selesai'; });
+      var evaluatedCount = finishedPrograms.filter(function (p) {
+        var ev = store.getEvaluation(p.id);
+        return ev && ev.status === 'Selesai Dievaluasi';
+      }).length;
+
+      var html = '';
+
+      /* ---------- HEADER ---------- */
+      html +=
+        '<div class="wp-section-header">' +
+          '<div>' +
+            '<h2 class="wp-section-title">Dashboard ' + ui.escapeHtml(user.roleLabel) + '</h2>' +
+            '<p class="wp-section-desc">Ringkasan program kerja, status persetujuan, dan realisasi anggaran untuk ' +
+              ui.escapeHtml(ctx.workYearName) +
+              (user.role === 'USER_DIVISI' ? ' — Divisi ' + ui.escapeHtml(store.getDivisionName(user.divisionId)) : '') +
+            '.</p>' +
+          '</div>' +
+          '<div class="wp-btn-group">' +
+            (user.role === 'USER_DIVISI' || user.role === 'KEIMAMAN' || user.role === 'ADMIN'
+              ? '<button class="wp-btn wp-btn-primary" data-action="quick-new-program">+ Buat Program Kerja</button>'
+              : '') +
+            (user.role === 'KEIMAMAN'
+              ? '<button class="wp-btn wp-btn-secondary" data-nav="approvals">Tinjau Pengajuan (' + byStatus['Diajukan'] + ')</button>'
+              : '') +
+            (user.role === 'KEUANGAN'
+              ? '<button class="wp-btn wp-btn-primary" data-nav="finance-realization">+ Catat Realisasi</button>'
+              : '') +
+          '</div>' +
+        '</div>';
+
+      /* ---------- KPI CARDS BY ROLE ---------- */
+      if (user.role === 'ADMIN') {
+        html +=
+          '<div class="wp-grid-kpi">' +
+            kpiCard('Total Program Kerja', programs.length, 'Berjalan: ' + byStatus['Berlangsung'] + ' · Selesai: ' + byStatus['Selesai'], 'teal') +
+            kpiCard('Anggaran Diajukan', ui.formatRupiah(totalProposed), 'Menunggu persetujuan: ' + byStatus['Diajukan'] + ' program', 'blue') +
+            kpiCard('Anggaran Disetujui', ui.formatRupiah(totalApproved), 'Disetujui / Berjalan / Selesai', 'green') +
+            kpiCard('Total Realisasi', ui.formatRupiah(totalRealized), 'Sisa anggaran: ' + ui.formatRupiah(remainingBudget), 'amber') +
+          '</div>';
+      } else if (user.role === 'KEIMAMAN') {
+        html +=
+          '<div class="wp-grid-kpi">' +
+            kpiCard('Menunggu Persetujuan', byStatus['Diajukan'], 'Perlu keputusan Keimaman', 'blue') +
+            kpiCard('Sedang Berjalan', byStatus['Berlangsung'], 'Disetujui siap jalan: ' + byStatus['Disetujui'], 'teal') +
+            kpiCard('Butuh Revisi / Ditolak', byStatus['Revisi'] + ' / ' + byStatus['Ditolak'], 'Terlambat / bermasalah: ' + delayedPrograms.length, 'amber') +
+            kpiCard('Evaluasi Selesai', evaluatedCount + ' / ' + finishedPrograms.length, 'Dari total ' + programs.length + ' program', 'green') +
+          '</div>';
+      } else if (user.role === 'KEUANGAN') {
+        html +=
+          '<div class="wp-grid-kpi">' +
+            kpiCard('Total Anggaran Diajukan', ui.formatRupiah(totalProposed), programs.length + ' program kerja tahun ini', 'blue') +
+            kpiCard('Total Anggaran Disetujui', ui.formatRupiah(totalApproved), 'Siap & sedang direalisasikan', 'teal') +
+            kpiCard('Realisasi Pengeluaran', ui.formatRupiah(totalRealized), Math.round(totalApproved ? (totalRealized / totalApproved) * 100 : 0) + '% dari anggaran disetujui', 'green') +
+            kpiCard('Sisa Anggaran', ui.formatRupiah(remainingBudget), pendingBudgetReviews.length + ' program perlu pemeriksaan', 'amber') +
+          '</div>';
+      } else {
+        html +=
+          '<div class="wp-grid-kpi">' +
+            kpiCard('Total Program Divisi', programs.length, 'Draft: ' + byStatus['Draft'] + ' · Diajukan: ' + byStatus['Diajukan'], 'teal') +
+            kpiCard('Membutuhkan Revisi', byStatus['Revisi'], 'Segera perbaiki & ajukan kembali', byStatus['Revisi'] > 0 ? 'red' : 'green') +
+            kpiCard('Sedang Berlangsung', byStatus['Berlangsung'], 'Disetujui: ' + byStatus['Disetujui'] + ' · Selesai: ' + byStatus['Selesai'], 'blue') +
+            kpiCard('Anggaran Disetujui Divisi', ui.formatRupiah(totalApproved), 'Realisasi: ' + ui.formatRupiah(totalRealized), 'amber') +
+          '</div>';
+      }
+
+      /* ---------- STATUS PILL BAR ---------- */
+      html +=
+        '<div class="wp-card"><div class="wp-card-body" style="padding:14px 20px;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">' +
+            '<span style="font-size:12.5px;font-weight:700;color:var(--wp-muted);">RINGKASAN STATUS PROGRAM</span>' +
+            '<div class="wp-btn-group">' +
+              ['Draft', 'Diajukan', 'Revisi', 'Ditolak', 'Disetujui', 'Berlangsung', 'Selesai'].map(function (st) {
+                return '<span style="display:inline-flex;align-items:center;gap:5px;">' + ui.statusBadge(st) + '<strong>' + byStatus[st] + '</strong></span>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+        '</div></div>';
+
+      /* ---------- CHARTS ROW ---------- */
+      html +=
+        '<div class="wp-grid-2">' +
+          '<div class="wp-card">' +
+            '<div class="wp-card-header"><h3 class="wp-card-title">' +
+              (user.role === 'KEUANGAN' ? 'Anggaran Disetujui vs Realisasi per Divisi' : 'Ringkasan Program & Anggaran per Divisi') +
+            '</h3></div>' +
+            '<div class="wp-card-body"><div class="wp-chart-box"><canvas id="chart-division-budget"></canvas></div></div>' +
+          '</div>' +
+          '<div class="wp-card">' +
+            '<div class="wp-card-header"><h3 class="wp-card-title">Distribusi Status Program Kerja</h3></div>' +
+            '<div class="wp-card-body"><div class="wp-chart-box"><canvas id="chart-status-dist"></canvas></div></div>' +
+          '</div>' +
+        '</div>';
+
+      /* ---------- ROLE-SPECIFIC LOWER PANELS ---------- */
+      if (user.role === 'ADMIN') {
+        html +=
+          '<div class="wp-grid-2">' +
+            renderDivisionSummaryCard(allPrograms, store, ui) +
+            renderRecentAuditCard(store, ui) +
+          '</div>';
+      } else if (user.role === 'KEIMAMAN') {
+        var waiting = allPrograms.filter(function (p) { return p.status === 'Diajukan'; });
+        html +=
+          '<div class="wp-grid-2">' +
+            '<div class="wp-card">' +
+              '<div class="wp-card-header">' +
+                '<h3 class="wp-card-title">Menunggu Persetujuan Keimaman</h3>' +
+                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-nav="approvals">Lihat Semua</button>' +
+              '</div>' +
+              '<div class="wp-card-body" style="padding:0;">' +
+                (waiting.length
+                  ? '<div class="wp-table-wrap"><table class="wp-table"><thead><tr><th>Program</th><th>Divisi</th><th class="text-right">Anggaran</th></tr></thead><tbody>' +
+                    waiting.map(function (p) {
+                      return '<tr><td><strong>' + ui.escapeHtml(p.name) + '</strong><div class="wp-help-text">PIC: ' + ui.escapeHtml(p.picName) + '</div></td>' +
+                        '<td>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</td>' +
+                        '<td class="text-right font-bold">' + ui.formatRupiah(store.calcBudgetTotal(p.budgets)) + '</td></tr>';
+                    }).join('') +
+                    '</tbody></table></div>'
+                  : '<div class="wp-empty"><strong>Tidak ada antrean</strong>Seluruh pengajuan program telah ditinjau.</div>') +
+              '</div>' +
+            '</div>' +
+            '<div class="wp-card">' +
+              '<div class="wp-card-header"><h3 class="wp-card-title">Program Terlambat & Ringkasan Evaluasi</h3></div>' +
+              '<div class="wp-card-body">' +
+                (delayedPrograms.length
+                  ? '<div class="wp-alert wp-alert-warning">Terdapat <strong>' + delayedPrograms.length + ' program</strong> melewati tanggal selesai namun progres belum 100%.</div>'
+                  : '<div class="wp-alert wp-alert-success">Seluruh program aktif berada sesuai jadwal rencana.</div>') +
+                '<div class="wp-table-wrap"><table class="wp-table"><thead><tr><th>Program Selesai</th><th>Divisi</th><th>Status Evaluasi</th></tr></thead><tbody>' +
+                (finishedPrograms.length
+                  ? finishedPrograms.map(function (p) {
+                      var ev = store.getEvaluation(p.id);
+                      return '<tr><td>' + ui.escapeHtml(p.name) + '</td><td>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</td><td>' + ui.statusBadge(ev ? ev.status : 'Belum Dievaluasi') + '</td></tr>';
+                    }).join('')
+                  : '<tr><td colspan="3" class="text-center">Belum ada program selesai di periode ini.</td></tr>') +
+                '</tbody></table></div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+      } else if (user.role === 'KEUANGAN') {
+        html +=
+          '<div class="wp-grid-2">' +
+            '<div class="wp-card">' +
+              '<div class="wp-card-header">' +
+                '<h3 class="wp-card-title">Program Memerlukan Pemeriksaan Anggaran</h3>' +
+                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-nav="finance-review">Buka Pemeriksaan</button>' +
+              '</div>' +
+              '<div class="wp-card-body" style="padding:0;">' +
+                (pendingBudgetReviews.length
+                  ? '<div class="wp-table-wrap"><table class="wp-table"><thead><tr><th>Program</th><th>Divisi</th><th class="text-right">Disetujui</th><th>Pemeriksaan</th></tr></thead><tbody>' +
+                    pendingBudgetReviews.map(function (p) {
+                      var rev = store.getLatestReview(p.id);
+                      return '<tr><td><strong>' + ui.escapeHtml(p.name) + '</strong></td>' +
+                        '<td>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</td>' +
+                        '<td class="text-right">' + ui.formatRupiah(p.approvedBudgetTotal) + '</td>' +
+                        '<td>' + ui.statusBadge(rev ? rev.status : 'Belum Diperiksa') + '</td></tr>';
+                    }).join('') +
+                    '</tbody></table></div>'
+                  : '<div class="wp-empty"><strong>Semua terperiksa</strong>Seluruh program disetujui telah diperiksa Keuangan.</div>') +
+              '</div>' +
+            '</div>' +
+            renderBudgetPerProgramCard(allPrograms, store, ui) +
+          '</div>';
+      } else {
+        var upcoming = programs.filter(function (p) { return ['Disetujui', 'Berlangsung', 'Revisi'].indexOf(p.status) !== -1; });
+        html +=
+          '<div class="wp-card">' +
+            '<div class="wp-card-header">' +
+              '<h3 class="wp-card-title">Jadwal & Progres Program Divisi Anda</h3>' +
+              '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-nav="programs">Kelola Program</button>' +
+            '</div>' +
+            '<div class="wp-card-body" style="padding:0;">' +
+              (upcoming.length
+                ? '<div class="wp-table-wrap"><table class="wp-table"><thead><tr><th>Program</th><th>Jadwal</th><th>Status</th><th>Progres</th><th class="text-right">Anggaran</th></tr></thead><tbody>' +
+                  upcoming.map(function (p) {
+                    return '<tr><td><strong>' + ui.escapeHtml(p.name) + '</strong><div class="wp-help-text">PIC: ' + ui.escapeHtml(p.picName) + '</div></td>' +
+                      '<td>' + ui.formatDate(p.startDate) + ' – ' + ui.formatDate(p.endDate) + '</td>' +
+                      '<td>' + ui.statusBadge(p.status) + '</td>' +
+                      '<td>' + ui.progressBar(p.progress, store.isProgramDelayed(p)) + '</td>' +
+                      '<td class="text-right font-bold">' + ui.formatRupiah(p.approvedBudgetTotal || store.calcBudgetTotal(p.budgets)) + '</td></tr>';
+                  }).join('') +
+                  '</tbody></table></div>'
+                : '<div class="wp-empty"><strong>Belum ada jadwal aktif</strong>Buat atau ajukan program kerja baru untuk divisi Anda.</div>') +
+            '</div>' +
+          '</div>';
+      }
+
+      container.innerHTML = html;
+
+      // Bind quick actions
+      container.querySelectorAll('[data-nav]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          window.WorkPlan.app.navigate(btn.getAttribute('data-nav'));
+        });
+      });
+      var quickNew = container.querySelector('[data-action="quick-new-program"]');
+      if (quickNew) {
+        quickNew.addEventListener('click', function () {
+          window.WorkPlan.app.navigate('programs');
+          setTimeout(function () {
+            if (window.WorkPlan.pages.programs && window.WorkPlan.pages.programs.openCreateModal) {
+              window.WorkPlan.pages.programs.openCreateModal();
+            }
+          }, 40);
+        });
+      }
+
+      renderCharts(allPrograms, programs, byStatus, store);
+    }
+
+    function kpiCard(label, value, sub, accent) {
+      return (
+        '<div class="wp-kpi-card wp-kpi-accent-' + accent + '">' +
+          '<div class="wp-kpi-label">' + label + '</div>' +
+          '<div class="wp-kpi-value">' + value + '</div>' +
+          '<div class="wp-kpi-sub">' + sub + '</div>' +
+        '</div>'
+      );
+    }
+
+    function renderDivisionSummaryCard(allPrograms, store, ui) {
+      var rows = store.data.divisions.map(function (div) {
+        var list = allPrograms.filter(function (p) { return p.divisionId === div.id; });
+        var appr = list.reduce(function (s, p) { return s + (Number(p.approvedBudgetTotal) || 0); }, 0);
+        var real = list.reduce(function (s, p) { return s + store.getRealizationTotal(p.id); }, 0);
+        return '<tr><td><strong>' + ui.escapeHtml(div.name) + '</strong></td>' +
+          '<td class="text-center">' + list.length + '</td>' +
+          '<td class="text-right">' + ui.formatRupiah(appr) + '</td>' +
+          '<td class="text-right">' + ui.formatRupiah(real) + '</td></tr>';
+      }).join('');
+      return (
+        '<div class="wp-card">' +
+          '<div class="wp-card-header"><h3 class="wp-card-title">Ringkasan Program per Divisi</h3></div>' +
+          '<div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+            '<thead><tr><th>Divisi</th><th class="text-center">Program</th><th class="text-right">Disetujui</th><th class="text-right">Realisasi</th></tr></thead>' +
+            '<tbody>' + rows + '</tbody>' +
+          '</table></div></div>' +
+        '</div>'
+      );
+    }
+
+    function renderRecentAuditCard(store, ui) {
+      var items = store.data.auditLogs.slice(0, 5).map(function (a) {
+        return (
+          '<li class="wp-timeline-item">' +
+            '<span class="wp-timeline-dot"></span>' +
+            '<div class="wp-timeline-title">' + ui.escapeHtml(a.userName) + ' · <span class="font-mono">' + ui.escapeHtml(a.action) + '</span></div>' +
+            '<div class="wp-timeline-meta">' + ui.escapeHtml(a.target) + ' (' + ui.escapeHtml(a.before) + ' → ' + ui.escapeHtml(a.after) + ') · ' + ui.formatDateTime(a.createdAt) + '</div>' +
+          '</li>'
+        );
+      }).join('');
+      return (
+        '<div class="wp-card">' +
+          '<div class="wp-card-header">' +
+            '<h3 class="wp-card-title">Aktivitas Terbaru</h3>' +
+            '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-nav="audit">Audit Log</button>' +
+          '</div>' +
+          '<div class="wp-card-body"><ul class="wp-timeline">' + items + '</ul></div>' +
+        '</div>'
+      );
+    }
+
+    function renderBudgetPerProgramCard(allPrograms, store, ui) {
+      var approved = allPrograms.filter(function (p) { return p.approvedBudgetTotal > 0; });
+      return (
+        '<div class="wp-card">' +
+          '<div class="wp-card-header"><h3 class="wp-card-title">Penggunaan Anggaran per Program</h3></div>' +
+          '<div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+            '<thead><tr><th>Program</th><th class="text-right">Disetujui</th><th class="text-right">Realisasi</th><th class="text-right">Sisa</th></tr></thead>' +
+            '<tbody>' +
+            (approved.length
+              ? approved.map(function (p) {
+                  var real = store.getRealizationTotal(p.id);
+                  return '<tr><td><strong>' + ui.escapeHtml(p.name) + '</strong></td>' +
+                    '<td class="text-right">' + ui.formatRupiah(p.approvedBudgetTotal) + '</td>' +
+                    '<td class="text-right">' + ui.formatRupiah(real) + '</td>' +
+                    '<td class="text-right font-bold">' + ui.formatRupiah(p.approvedBudgetTotal - real) + '</td></tr>';
+                }).join('')
+              : '<tr><td colspan="4" class="text-center">Belum ada anggaran disetujui.</td></tr>') +
+            '</tbody></table></div></div>' +
+        '</div>'
+      );
+    }
+
+    function renderCharts(allPrograms, scopedPrograms, byStatus, store) {
+      if (typeof Chart === 'undefined') return;
+
+      var ctx1 = document.getElementById('chart-division-budget');
+      if (ctx1) {
+        var divLabels = store.data.divisions.map(function (d) { return d.name; });
+        var approvedData = store.data.divisions.map(function (d) {
+          return allPrograms
+            .filter(function (p) { return p.divisionId === d.id; })
+            .reduce(function (s, p) { return s + (Number(p.approvedBudgetTotal) || 0); }, 0) / 1000000;
+        });
+        var realizedData = store.data.divisions.map(function (d) {
+          return allPrograms
+            .filter(function (p) { return p.divisionId === d.id; })
+            .reduce(function (s, p) { return s + store.getRealizationTotal(p.id); }, 0) / 1000000;
+        });
+
+        activeCharts.push(new Chart(ctx1, {
+          type: 'bar',
+          data: {
+            labels: divLabels,
+            datasets: [
+              { label: 'Disetujui (Juta Rp)', data: approvedData, backgroundColor: '#0f766e', borderRadius: 6 },
+              { label: 'Realisasi (Juta Rp)', data: realizedData, backgroundColor: '#38bdf8', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+            scales: { y: { beginAtZero: true } }
+          }
+        }));
+      }
+
+      var ctx2 = document.getElementById('chart-status-dist');
+      if (ctx2) {
+        var labels = ['Draft', 'Diajukan', 'Revisi', 'Ditolak', 'Disetujui', 'Berlangsung', 'Selesai'];
+        var values = labels.map(function (l) { return byStatus[l] || 0; });
+        activeCharts.push(new Chart(ctx2, {
+          type: 'doughnut',
+          data: {
+            labels: labels,
+            datasets: [{
+              data: values,
+              backgroundColor: ['#94a3b8', '#0284c7', '#f59e0b', '#ef4444', '#0f766e', '#7c3aed', '#16a34a'],
+              borderWidth: 2,
+              borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: { legend: { position: 'right' } }
+          }
+        }));
+      }
+    }
+
+    return { render: render };
+  })();
+</script>

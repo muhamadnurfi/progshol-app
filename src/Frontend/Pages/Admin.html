@@ -1,0 +1,214 @@
+<!-- WorkPlan - Halaman Administrasi: Pengguna, Divisi, Tahun Kerja, Audit Log & Pengaturan (PRD 4.1, 4.10, 7, 8) -->
+<script>
+  window.WorkPlan = window.WorkPlan || {};
+  window.WorkPlan.pages = window.WorkPlan.pages || {};
+
+  window.WorkPlan.pages.admin = (function () {
+    function renderUsers(container, ctx) {
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+
+      container.innerHTML =
+        '<div class="wp-section-header">' +
+          '<div><h2 class="wp-section-title">Manajemen Pengguna</h2><p class="wp-section-desc">Kelola akun, role utama, divisi, kewenangan Keimaman, dan status aktif pengguna.</p></div>' +
+          '<button class="wp-btn wp-btn-primary" id="btn-add-user">+ Tambah Pengguna</button>' +
+        '</div>' +
+        '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+          '<thead><tr><th>Nama & Email</th><th>Role</th><th>Divisi</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>' +
+          store.data.users.map(function (u) {
+            return '<tr>' +
+              '<td><strong>' + ui.escapeHtml(u.name) + '</strong><div class="wp-help-text">' + ui.escapeHtml(u.email) + '</div></td>' +
+              '<td><span class="wp-badge wp-badge-neutral">' + ui.escapeHtml(u.roleLabel) + '</span></td>' +
+              '<td>' + (u.divisionId ? ui.escapeHtml(store.getDivisionName(u.divisionId)) : '-') + '</td>' +
+              '<td>' + ui.statusBadge(u.active ? 'Aktif' : 'Nonaktif') + '</td>' +
+              '<td class="text-right"><button class="wp-btn wp-btn-secondary wp-btn-sm" data-toggle-user="' + u.id + '">' + (u.active ? 'Nonaktifkan' : 'Aktifkan') + '</button></td>' +
+            '</tr>';
+          }).join('') +
+        '</tbody></table></div></div></div>';
+
+      document.getElementById('btn-add-user').addEventListener('click', function () { openAddUserModal(ctx); });
+      container.querySelectorAll('[data-toggle-user]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = store.data.users.find(function (u) { return u.id === btn.getAttribute('data-toggle-user'); });
+          if (!target) return;
+          if (target.id === ctx.user.id) {
+            ui.toast('Tidak dapat menonaktifkan akun yang sedang dipakai.', 'warning');
+            return;
+          }
+          var before = target.active ? 'Aktif' : 'Nonaktif';
+          target.active = !target.active;
+          store.addAudit(ctx.user, 'USER_STATUS_CHANGE', target.email, before, target.active ? 'Aktif' : 'Nonaktif');
+          ui.toast('Status pengguna ' + target.name + ' diperbarui.', 'success');
+          window.WorkPlan.app.rerender();
+        });
+      });
+    }
+
+    function openAddUserModal(ctx) {
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      ui.openModal({
+        title: 'Tambah Akun Pengguna Baru',
+        bodyHtml:
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Nama Lengkap <span class="req">*</span></label><input class="wp-input" id="nu-name" placeholder="Nama lengkap" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Email <span class="req">*</span></label><input type="email" class="wp-input" id="nu-email" placeholder="nama@workplan.org" /></div>' +
+          '</div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Role Utama</label>' +
+              '<select class="wp-select" id="nu-role">' +
+                '<option value="USER_DIVISI">User Divisi</option>' +
+                '<option value="KEIMAMAN">Keimaman</option>' +
+                '<option value="KEUANGAN">Keuangan</option>' +
+                '<option value="ADMIN">Admin</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="wp-form-group"><label class="wp-label">Divisi</label>' +
+              '<select class="wp-select" id="nu-div">' +
+                '<option value="">— Tanpa Divisi —</option>' +
+                store.data.divisions.map(function (d) { return '<option value="' + d.id + '">' + ui.escapeHtml(d.name) + '</option>'; }).join('') +
+              '</select>' +
+            '</div>' +
+          '</div>',
+        footerHtml:
+          '<button type="button" class="wp-btn wp-btn-secondary" id="nu-cancel">Batal</button>' +
+          '<button type="button" class="wp-btn wp-btn-primary" id="nu-save">Simpan Pengguna</button>',
+        onMount: function () {
+          document.getElementById('nu-cancel').addEventListener('click', ui.closeModal);
+          document.getElementById('nu-save').addEventListener('click', function () {
+            var name = document.getElementById('nu-name').value.trim();
+            var email = document.getElementById('nu-email').value.trim().toLowerCase();
+            var role = document.getElementById('nu-role').value;
+            var divId = document.getElementById('nu-div').value || null;
+            if (!name || !email) {
+              ui.toast('Nama dan email wajib diisi.', 'error');
+              return;
+            }
+            var labelMap = { ADMIN: 'Admin', KEIMAMAN: 'Keimaman', KEUANGAN: 'Keuangan', USER_DIVISI: 'User Divisi' };
+            store.data.users.push({
+              id: 'USR-' + String(store.data.users.length + 1).padStart(3, '0'),
+              name: name,
+              email: email,
+              role: role,
+              roleLabel: labelMap[role],
+              divisionId: divId,
+              isKeimamanApprover: role === 'KEIMAMAN',
+              active: true
+            });
+            store.addAudit(ctx.user, 'USER_CREATE', email, '-', role);
+            ui.closeModal();
+            ui.toast('Pengguna "' + name + '" ditambahkan.', 'success');
+            window.WorkPlan.app.rerender();
+          });
+        }
+      });
+    }
+
+    function renderDivisions(container) {
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      container.innerHTML =
+        '<div class="wp-section-header">' +
+          '<div><h2 class="wp-section-title">Manajemen Divisi</h2><p class="wp-section-desc">Lima divisi utama organisasi sesuai struktur PRD Bagian 2.</p></div>' +
+        '</div>' +
+        '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+          '<thead><tr><th>ID Divisi</th><th>Nama Divisi</th><th>Tanggung Jawab</th><th>Status</th></tr></thead><tbody>' +
+          store.data.divisions.map(function (d) {
+            return '<tr><td class="font-mono">' + ui.escapeHtml(d.id) + '</td><td><strong>' + ui.escapeHtml(d.name) + '</strong></td><td>' + ui.escapeHtml(d.description) + '</td><td>' + ui.statusBadge(d.active ? 'Aktif' : 'Nonaktif') + '</td></tr>';
+          }).join('') +
+        '</tbody></table></div></div></div>';
+    }
+
+    function renderWorkYears(container, ctx) {
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      container.innerHTML =
+        '<div class="wp-section-header">' +
+          '<div><h2 class="wp-section-title">Periode Tahun Kerja</h2><p class="wp-section-desc">Periode tahun kalender (Januari–Desember). Data tahun sebelumnya tetap tersimpan sebagai arsip.</p></div>' +
+          '<button class="wp-btn wp-btn-primary" id="btn-add-year">+ Tambah Tahun Kerja</button>' +
+        '</div>' +
+        '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+          '<thead><tr><th>ID</th><th>Nama Periode</th><th>Rentang Tanggal</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>' +
+          store.data.workYears.map(function (y) {
+            return '<tr><td class="font-mono">' + ui.escapeHtml(y.id) + '</td><td><strong>' + ui.escapeHtml(y.name) + '</strong></td><td>' + ui.formatDate(y.startDate) + ' – ' + ui.formatDate(y.endDate) + '</td><td>' + ui.statusBadge(y.isActive ? 'Aktif' : 'Arsip') + '</td>' +
+              '<td class="text-right">' + (!y.isActive ? '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-activate-year="' + y.id + '">Jadikan Aktif</button>' : '<span class="wp-help-text">Tahun Aktif</span>') + '</td></tr>';
+          }).join('') +
+        '</tbody></table></div></div></div>';
+
+      document.getElementById('btn-add-year').addEventListener('click', function () {
+        var nextYear = Math.max.apply(null, store.data.workYears.map(function (y) { return y.year; })) + 1;
+        store.data.workYears.unshift({
+          id: 'WY-' + nextYear,
+          year: nextYear,
+          name: 'Tahun Kerja ' + nextYear,
+          startDate: nextYear + '-01-01',
+          endDate: nextYear + '-12-31',
+          isActive: false,
+          status: 'Arsip'
+        });
+        store.addAudit(ctx.user, 'WORK_YEAR_CREATE', 'WY-' + nextYear, '-', String(nextYear));
+        ui.toast('Tahun Kerja ' + nextYear + ' berhasil ditambahkan.', 'success');
+        window.WorkPlan.app.rerender();
+      });
+
+      container.querySelectorAll('[data-activate-year]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-activate-year');
+          store.data.workYears.forEach(function (y) {
+            y.isActive = (y.id === id);
+            y.status = y.isActive ? 'Aktif' : 'Arsip';
+          });
+          store.addAudit(ctx.user, 'WORK_YEAR_ACTIVATE', id, '-', 'Aktif');
+          ui.toast('Tahun kerja aktif berhasil diperbarui.', 'success');
+          window.WorkPlan.app.rerender();
+        });
+      });
+    }
+
+    function renderAudit(container) {
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      container.innerHTML =
+        '<div class="wp-section-header">' +
+          '<div><h2 class="wp-section-title">Audit Log Sistem</h2><p class="wp-section-desc">Riwayat aktivitas penting bersifat hanya-baca dan tidak dapat diubah pengguna biasa (BR-18).</p></div>' +
+        '</div>' +
+        '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+          '<thead><tr><th>Waktu</th><th>Pengguna</th><th>Aktivitas</th><th>Data Terpengaruh</th><th>Sebelum</th><th>Sesudah</th></tr></thead><tbody>' +
+          store.data.auditLogs.map(function (a) {
+            return '<tr><td style="white-space:nowrap;">' + ui.formatDateTime(a.createdAt) + '</td>' +
+              '<td><strong>' + ui.escapeHtml(a.userName) + '</strong><div class="wp-help-text">' + ui.escapeHtml(a.role) + '</div></td>' +
+              '<td class="font-mono">' + ui.escapeHtml(a.action) + '</td>' +
+              '<td class="font-mono">' + ui.escapeHtml(a.target) + '</td>' +
+              '<td>' + ui.escapeHtml(a.before) + '</td>' +
+              '<td class="font-bold">' + ui.escapeHtml(a.after) + '</td></tr>';
+          }).join('') +
+        '</tbody></table></div></div></div>';
+    }
+
+    function renderSettings(container) {
+      var ui = window.WorkPlan.ui;
+      var s = window.WorkPlan.mockStore.data.settings;
+      container.innerHTML =
+        '<div class="wp-section-header">' +
+          '<div><h2 class="wp-section-title">Pengaturan Sistem</h2><p class="wp-section-desc">Konfigurasi integrasi Google Sheets, Google Drive, dan sesi autentikasi.</p></div>' +
+        '</div>' +
+        '<div class="wp-card"><div class="wp-card-body">' +
+          '<div class="wp-alert wp-alert-info">Saat ini tampilan berjalan dalam <strong>Mode Preview Frontend (Mock Data)</strong>. Konfigurasi Spreadsheet ID & Drive Folder ID akan aktif setelah Stage 2 (Database Google Sheets) dihubungkan.</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Nama Organisasi</label><input class="wp-input" value="' + ui.escapeHtml(s.organizationName) + '" disabled /></div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Google Spreadsheet Database ID</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.spreadsheetId) + '" disabled /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Google Drive Root Folder ID</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.driveFolderId) + '" disabled /></div>' +
+          '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Durasi Sesi Login (Jam)</label><input class="wp-input" style="max-width:160px;" value="' + s.sessionTimeoutHours + ' jam" disabled /></div>' +
+        '</div></div>';
+    }
+
+    return {
+      renderUsers: renderUsers,
+      renderDivisions: renderDivisions,
+      renderWorkYears: renderWorkYears,
+      renderAudit: renderAudit,
+      renderSettings: renderSettings
+    };
+  })();
+</script>

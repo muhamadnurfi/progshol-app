@@ -1,2 +1,154 @@
-<!-- WorkPlan - Halaman Evaluasi Program (Stage 11) -->
-<template id="page-evaluations"></template>
+<!-- WorkPlan - Halaman Evaluasi Program (PRD 4.8) -->
+<script>
+  window.WorkPlan = window.WorkPlan || {};
+  window.WorkPlan.pages = window.WorkPlan.pages || {};
+
+  window.WorkPlan.pages.evaluations = (function () {
+    var currentCtx = null;
+
+    function canFillEvaluation(user, program) {
+      if (user.role === 'ADMIN' || user.role === 'KEIMAMAN') return true;
+      if (user.role === 'USER_DIVISI' && program.divisionId === user.divisionId) return true;
+      return false;
+    }
+
+    function render(container, ctx) {
+      currentCtx = ctx;
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      var user = ctx.user;
+
+      var finished = store.data.programs.filter(function (p) {
+        if (p.workYearId !== ctx.workYearId) return false;
+        if (p.status !== 'Selesai') return false;
+        if (user.role === 'USER_DIVISI' && p.divisionId !== user.divisionId) return false;
+        return true;
+      });
+
+      var html =
+        '<div class="wp-section-header">' +
+          '<div>' +
+            '<h2 class="wp-section-title">Evaluasi Program Kerja</h2>' +
+            '<p class="wp-section-desc">Dokumentasi hasil pelaksanaan, pencapaian target, kendala, saran perbaikan, dan total realisasi anggaran program selesai (BR-16 & BR-17).</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="wp-alert wp-alert-info">Evaluasi wajib diisi oleh divisi penanggung jawab setelah program berstatus <strong>Selesai</strong>. Evaluasi tidak memerlukan persetujuan berlapis.</div>';
+
+      if (!finished.length) {
+        html += '<div class="wp-card"><div class="wp-empty"><strong>Belum ada program berstatus Selesai</strong>Perbarui status program menjadi Selesai di menu Monitoring untuk mulai mengisi evaluasi.</div></div>';
+      } else {
+        html +=
+          '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+            '<thead><tr><th>Program Selesai</th><th>Divisi</th><th class="text-right">Disetujui</th><th class="text-right">Realisasi</th><th>Status Evaluasi</th><th class="text-right">Aksi</th></tr></thead><tbody>' +
+            finished.map(function (p) {
+              var ev = store.getEvaluation(p.id);
+              var status = ev ? ev.status : 'Belum Dievaluasi';
+              var realized = store.getRealizationTotal(p.id);
+              return (
+                '<tr>' +
+                  '<td><strong>' + ui.escapeHtml(p.name) + '</strong><div class="font-mono" style="color:var(--wp-muted);">' + ui.escapeHtml(p.id) + ' · PIC: ' + ui.escapeHtml(p.picName) + '</div></td>' +
+                  '<td>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</td>' +
+                  '<td class="text-right">' + ui.formatRupiah(p.approvedBudgetTotal) + '</td>' +
+                  '<td class="text-right font-bold">' + ui.formatRupiah(realized) + '</td>' +
+                  '<td>' + ui.statusBadge(status) + '</td>' +
+                  '<td class="text-right">' +
+                    (canFillEvaluation(user, p)
+                      ? '<button class="wp-btn wp-btn-primary wp-btn-sm" data-eval="' + p.id + '">' + (ev ? 'Lihat / Ubah Evaluasi' : 'Isi Evaluasi') + '</button>'
+                      : '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-eval-view="' + p.id + '">Tinjau Evaluasi</button>') +
+                  '</td>' +
+                '</tr>'
+              );
+            }).join('') +
+          '</tbody></table></div></div></div>';
+      }
+
+      container.innerHTML = html;
+
+      container.querySelectorAll('[data-eval]').forEach(function (btn) {
+        btn.addEventListener('click', function () { openEvaluationModal(btn.getAttribute('data-eval'), false); });
+      });
+      container.querySelectorAll('[data-eval-view]').forEach(function (btn) {
+        btn.addEventListener('click', function () { openEvaluationModal(btn.getAttribute('data-eval-view'), true); });
+      });
+    }
+
+    function openEvaluationModal(programId, readOnly) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var p = store.data.programs.find(function (x) { return x.id === programId; });
+      if (!p) return;
+      var ev = store.getEvaluation(p.id);
+      var realized = store.getRealizationTotal(p.id);
+      var dis = readOnly ? ' disabled' : '';
+
+      ui.openModal({
+        title: (readOnly ? 'Tinjauan Evaluasi — ' : 'Form Evaluasi Program — ') + p.id,
+        large: true,
+        bodyHtml:
+          '<div class="wp-detail-grid">' +
+            '<div class="wp-detail-item"><label>Program</label><div><strong>' + ui.escapeHtml(p.name) + '</strong></div></div>' +
+            '<div class="wp-detail-item"><label>Realisasi / Anggaran Disetujui</label><div><strong>' + ui.formatRupiah(realized) + '</strong> / ' + ui.formatRupiah(p.approvedBudgetTotal) + '</div></div>' +
+          '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Status Evaluasi</label>' +
+            '<select class="wp-select" id="ev-status"' + dis + '>' +
+              ['Belum Dievaluasi', 'Dalam Proses', 'Selesai Dievaluasi'].map(function (st) {
+                var cur = ev ? ev.status : 'Selesai Dievaluasi';
+                return '<option value="' + st + '"' + (cur === st ? ' selected' : '') + '>' + st + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Hasil Pelaksanaan <span class="req">*</span></label><textarea class="wp-textarea" id="ev-result"' + dis + '>' + ui.escapeHtml(ev ? ev.executionResult : '') + '</textarea></div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Target yang Tercapai</label><textarea class="wp-textarea" id="ev-ach"' + dis + '>' + ui.escapeHtml(ev ? ev.targetsAchieved : '') + '</textarea></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Target yang Tidak Tercapai</label><textarea class="wp-textarea" id="ev-notach"' + dis + '>' + ui.escapeHtml(ev ? ev.targetsNotAchieved : '') + '</textarea></div>' +
+          '</div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Kendala Pelaksanaan</label><textarea class="wp-textarea" id="ev-obs"' + dis + '>' + ui.escapeHtml(ev ? ev.obstacles : '') + '</textarea></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Saran Perbaikan</label><textarea class="wp-textarea" id="ev-rec"' + dis + '>' + ui.escapeHtml(ev ? ev.recommendations : '') + '</textarea></div>' +
+          '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Dokumentasi Pendukung</label><input class="wp-input" id="ev-doc"' + dis + ' value="' + ui.escapeHtml(ev ? ev.documentation : '') + '" placeholder="Contoh: LPJ_dan_Foto_Kegiatan.pdf" /></div>',
+        footerHtml: readOnly
+          ? '<button type="button" class="wp-btn wp-btn-secondary" id="ev-close">Tutup</button>'
+          : '<button type="button" class="wp-btn wp-btn-secondary" id="ev-close">Batal</button>' +
+            '<button type="button" class="wp-btn wp-btn-primary" id="ev-save">Simpan Evaluasi</button>',
+        onMount: function () {
+          document.getElementById('ev-close').addEventListener('click', ui.closeModal);
+          var saveBtn = document.getElementById('ev-save');
+          if (saveBtn) {
+            saveBtn.addEventListener('click', function () {
+              var result = document.getElementById('ev-result').value.trim();
+              if (!result) {
+                ui.toast('Hasil pelaksanaan wajib diisi.', 'error');
+                return;
+              }
+              var payload = {
+                id: ev ? ev.id : 'EVL-' + String(store.data.evaluations.length + 1).padStart(3, '0'),
+                programId: p.id,
+                status: document.getElementById('ev-status').value,
+                executionResult: result,
+                targetsAchieved: document.getElementById('ev-ach').value.trim(),
+                targetsNotAchieved: document.getElementById('ev-notach').value.trim(),
+                obstacles: document.getElementById('ev-obs').value.trim(),
+                recommendations: document.getElementById('ev-rec').value.trim(),
+                documentation: document.getElementById('ev-doc').value.trim(),
+                updatedBy: currentCtx.user.name,
+                updatedAt: new Date().toISOString()
+              };
+              if (ev) {
+                Object.assign(ev, payload);
+              } else {
+                store.data.evaluations.push(payload);
+              }
+              store.addAudit(currentCtx.user, 'EVALUATION_SAVE', p.id, ev ? ev.status : 'Belum Dievaluasi', payload.status);
+              ui.closeModal();
+              ui.toast('Evaluasi program berhasil disimpan.', 'success');
+              window.WorkPlan.app.rerender();
+            });
+          }
+        }
+      });
+    }
+
+    return { render: render };
+  })();
+</script>

@@ -1,0 +1,98 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const vm = require('node:vm');
+const { renderGasTemplate } = require('../scripts/preview-server');
+
+const INDEX_PATH = path.resolve(__dirname, '..', 'src', 'Frontend', 'Index.html');
+
+test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
+  const html = renderGasTemplate(INDEX_PATH, {
+    appName: 'WorkPlan',
+    appVersion: '0.1.0',
+    stage: 'Frontend Preview'
+  });
+
+  assert.equal(html.includes('<?'), false, 'Masih ada tag pembuka GAS template yang belum ter-expand');
+  assert.equal(html.includes('?>'), false, 'Masih ada tag penutup GAS template yang belum ter-expand');
+  assert.equal(html.includes('Missing include:'), false, 'Ada file include yang tidak ditemukan');
+  assert.equal(html.includes('Masuk ke WorkPlan'), true);
+  assert.equal(html.includes('id="view-app"'), true);
+});
+
+test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua modul halaman', () => {
+  const html = renderGasTemplate(INDEX_PATH, {
+    appName: 'WorkPlan',
+    appVersion: '0.1.0',
+    stage: 'Frontend Preview'
+  });
+
+  const scriptBlocks = [];
+  const regex = /<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi;
+  let match;
+  while ((match = regex.exec(html)) !== null) {
+    const body = match[1].trim();
+    if (body) scriptBlocks.push(body);
+  }
+
+  assert.ok(scriptBlocks.length >= 9, `Jumlah blok script terlalu sedikit: ${scriptBlocks.length}`);
+
+  const dummyEl = () => ({
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    classList: { add: () => {}, remove: () => {} },
+    addEventListener: () => {},
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    appendChild: () => {}
+  });
+
+  const sandbox = {
+    window: {},
+    document: {
+      readyState: 'loading',
+      addEventListener: () => {},
+      getElementById: () => dummyEl(),
+      querySelectorAll: () => [],
+      createElement: () => dummyEl()
+    },
+    sessionStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {}
+    },
+    console,
+    setTimeout: () => 0,
+    Number,
+    String,
+    Array,
+    Object,
+    Date,
+    Math,
+    Promise,
+    Error
+  };
+  sandbox.window = sandbox;
+  const ctx = vm.createContext(sandbox);
+
+  scriptBlocks.forEach((code, idx) => {
+    vm.runInContext(code, ctx, { filename: `inline-script-${idx + 1}.js` });
+  });
+
+  const registeredPages = vm.runInContext('Object.keys(window.WorkPlan.pages)', ctx);
+  for (const page of ['dashboard', 'programs', 'approvals', 'budgets', 'monitoring', 'evaluations', 'reports', 'admin']) {
+    assert.ok(registeredPages.includes(page), `Modul halaman "${page}" tidak terdaftar`);
+  }
+
+  // Verifikasi 5 divisi utama PRD Bagian 2 tersedia di mockStore
+  const divisionCount = vm.runInContext('window.WorkPlan.mockStore.data.divisions.length', ctx);
+  assert.equal(divisionCount, 5);
+
+  // Verifikasi kalkulasi otomatis anggaran (BR-10)
+  const calc = vm.runInContext(
+    "window.WorkPlan.mockStore.calcBudgetTotal([{qty:2,unitPrice:150000},{qty:3,unitPrice:50000}])",
+    ctx
+  );
+  assert.equal(calc, 450000);
+});

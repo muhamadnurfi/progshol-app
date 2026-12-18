@@ -1,2 +1,168 @@
-<!-- WorkPlan - Halaman Laporan & Ekspor (Stage 12) -->
-<template id="page-reports"></template>
+<!-- WorkPlan - Halaman Laporan & Ekspor Excel/PDF (PRD 4.9) -->
+<script>
+  window.WorkPlan = window.WorkPlan || {};
+  window.WorkPlan.pages = window.WorkPlan.pages || {};
+
+  window.WorkPlan.pages.reports = (function () {
+    var activeTab = 'program';
+    var divFilter = 'ALL';
+
+    function render(container, ctx) {
+      if (ctx.route === 'finance-reports') activeTab = 'budget';
+
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+
+      var programs = store.data.programs.filter(function (p) {
+        if (p.workYearId !== ctx.workYearId) return false;
+        if (divFilter !== 'ALL' && p.divisionId !== divFilter) return false;
+        return true;
+      });
+
+      var html =
+        '<div class="wp-section-header">' +
+          '<div>' +
+            '<h2 class="wp-section-title">Laporan & Analitik Organisasi</h2>' +
+            '<p class="wp-section-desc">Laporan terpusat program kerja, rekap anggaran & realisasi, serta hasil evaluasi untuk ' + ui.escapeHtml(ctx.workYearName) + '.</p>' +
+          '</div>' +
+          '<div class="wp-btn-group">' +
+            '<button class="wp-btn wp-btn-secondary" id="btn-export-excel">Ekspor Excel (CSV)</button>' +
+            '<button class="wp-btn wp-btn-primary" id="btn-export-pdf">Ekspor PDF / Cetak</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="wp-toolbar">' +
+          '<div class="wp-toolbar-filters">' +
+            '<label class="wp-label" style="margin:0;">Filter Divisi:</label>' +
+            '<select id="rep-div-filter" class="wp-select wp-select-sm">' +
+              '<option value="ALL">Seluruh Divisi</option>' +
+              store.data.divisions.map(function (d) {
+                return '<option value="' + d.id + '"' + (divFilter === d.id ? ' selected' : '') + '>' + ui.escapeHtml(d.name) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<span class="wp-help-text" style="margin:0;">Periode aktif: <strong>' + ui.escapeHtml(ctx.workYearName) + '</strong></span>' +
+        '</div>' +
+        '<div class="wp-tabs">' +
+          '<button class="wp-tab-btn' + (activeTab === 'program' ? ' active' : '') + '" data-tab="program">Laporan Program Kerja</button>' +
+          '<button class="wp-tab-btn' + (activeTab === 'budget' ? ' active' : '') + '" data-tab="budget">Laporan Anggaran & Realisasi</button>' +
+          '<button class="wp-tab-btn' + (activeTab === 'evaluation' ? ' active' : '') + '" data-tab="evaluation">Laporan Evaluasi</button>' +
+        '</div>';
+
+      if (activeTab === 'program') {
+        html += renderProgramReport(programs, store, ui);
+      } else if (activeTab === 'budget') {
+        html += renderBudgetReport(programs, store, ui);
+      } else {
+        html += renderEvaluationReport(programs, store, ui);
+      }
+
+      container.innerHTML = html;
+
+      container.querySelectorAll('[data-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeTab = btn.getAttribute('data-tab');
+          render(container, Object.assign({}, ctx, { route: 'reports' }));
+        });
+      });
+
+      document.getElementById('rep-div-filter').addEventListener('change', function (e) {
+        divFilter = e.target.value;
+        render(container, ctx);
+      });
+
+      document.getElementById('btn-export-excel').addEventListener('click', function () {
+        exportCsv(programs, store, ctx.workYearName);
+        ui.toast('Laporan berhasil diekspor ke format CSV/Excel.', 'success');
+      });
+
+      document.getElementById('btn-export-pdf').addEventListener('click', function () {
+        window.print();
+      });
+    }
+
+    function renderProgramReport(programs, store, ui) {
+      var doneCount = programs.filter(function (p) { return p.status === 'Selesai'; }).length;
+      return (
+        '<div class="wp-card">' +
+          '<div class="wp-card-header"><h3 class="wp-card-title">Daftar Program Kerja (' + programs.length + ' program · Selesai: ' + doneCount + ')</h3></div>' +
+          '<div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+            '<thead><tr><th>ID</th><th>Nama Program</th><th>Divisi</th><th>PIC</th><th>Jadwal</th><th>Status</th><th>Progres</th></tr></thead><tbody>' +
+            (programs.length
+              ? programs.map(function (p) {
+                  return '<tr><td class="font-mono">' + ui.escapeHtml(p.id) + '</td><td><strong>' + ui.escapeHtml(p.name) + '</strong></td><td>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</td><td>' + ui.escapeHtml(p.picName) + '</td><td>' + ui.formatDate(p.startDate) + ' – ' + ui.formatDate(p.endDate) + '</td><td>' + ui.statusBadge(p.status) + '</td><td>' + p.progress + '%</td></tr>';
+                }).join('')
+              : '<tr><td colspan="7" class="text-center">Tidak ada data program.</td></tr>') +
+          '</tbody></table></div></div>' +
+        '</div>'
+      );
+    }
+
+    function renderBudgetReport(programs, store, ui) {
+      var sumProp = 0, sumAppr = 0, sumReal = 0;
+      var rows = programs.map(function (p) {
+        var prop = store.calcBudgetTotal(p.budgets);
+        var appr = Number(p.approvedBudgetTotal) || 0;
+        var real = store.getRealizationTotal(p.id);
+        var rem = Math.max(0, appr - real);
+        sumProp += prop; sumAppr += appr; sumReal += real;
+        return '<tr><td class="font-mono">' + ui.escapeHtml(p.id) + '</td><td><strong>' + ui.escapeHtml(p.name) + '</strong></td><td>' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</td><td class="text-right">' + ui.formatRupiah(prop) + '</td><td class="text-right">' + ui.formatRupiah(appr) + '</td><td class="text-right">' + ui.formatRupiah(real) + '</td><td class="text-right font-bold">' + ui.formatRupiah(rem) + '</td></tr>';
+      }).join('');
+
+      return (
+        '<div class="wp-card">' +
+          '<div class="wp-card-header"><h3 class="wp-card-title">Rekapitulasi Anggaran & Realisasi per Program</h3></div>' +
+          '<div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+            '<thead><tr><th>ID</th><th>Program</th><th>Divisi</th><th class="text-right">Diajukan</th><th class="text-right">Disetujui</th><th class="text-right">Realisasi</th><th class="text-right">Sisa</th></tr></thead><tbody>' +
+            (rows || '<tr><td colspan="7" class="text-center">Tidak ada data anggaran.</td></tr>') +
+            '<tr style="background:var(--wp-primary-soft);font-weight:700;"><td colspan="3">TOTAL</td><td class="text-right">' + ui.formatRupiah(sumProp) + '</td><td class="text-right">' + ui.formatRupiah(sumAppr) + '</td><td class="text-right">' + ui.formatRupiah(sumReal) + '</td><td class="text-right">' + ui.formatRupiah(Math.max(0, sumAppr - sumReal)) + '</td></tr>' +
+          '</tbody></table></div></div>' +
+        '</div>'
+      );
+    }
+
+    function renderEvaluationReport(programs, store, ui) {
+      var finished = programs.filter(function (p) { return p.status === 'Selesai'; });
+      return (
+        '<div class="wp-card">' +
+          '<div class="wp-card-header"><h3 class="wp-card-title">Ringkasan Hasil Evaluasi & Rekomendasi Perbaikan</h3></div>' +
+          '<div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
+            '<thead><tr><th>Program & Divisi</th><th>Status</th><th>Pencapaian Target</th><th>Kendala</th><th>Rekomendasi Perbaikan</th></tr></thead><tbody>' +
+            (finished.length
+              ? finished.map(function (p) {
+                  var ev = store.getEvaluation(p.id);
+                  return '<tr><td><strong>' + ui.escapeHtml(p.name) + '</strong><div class="wp-help-text">' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + '</div></td>' +
+                    '<td>' + ui.statusBadge(ev ? ev.status : 'Belum Dievaluasi') + '</td>' +
+                    '<td>' + ui.escapeHtml(ev ? ev.targetsAchieved : '-') + '</td>' +
+                    '<td>' + ui.escapeHtml(ev ? ev.obstacles : '-') + '</td>' +
+                    '<td>' + ui.escapeHtml(ev ? ev.recommendations : '-') + '</td></tr>';
+                }).join('')
+              : '<tr><td colspan="5" class="text-center">Belum ada program selesai di filter ini.</td></tr>') +
+          '</tbody></table></div></div>' +
+        '</div>'
+      );
+    }
+
+    function exportCsv(programs, store, yearLabel) {
+      var header = ['ID', 'Nama Program', 'Divisi', 'PIC', 'Status', 'Progres (%)', 'Anggaran Diajukan', 'Anggaran Disetujui', 'Realisasi', 'Sisa'];
+      var lines = [header.join(',')];
+      programs.forEach(function (p) {
+        var prop = store.calcBudgetTotal(p.budgets);
+        var appr = Number(p.approvedBudgetTotal) || 0;
+        var real = store.getRealizationTotal(p.id);
+        var cols = [p.id, '"' + p.name.replace(/"/g, '""') + '"', '"' + store.getDivisionName(p.divisionId) + '"', '"' + p.picName + '"', p.status, p.progress, prop, appr, real, Math.max(0, appr - real)];
+        lines.push(cols.join(','));
+      });
+      var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'Laporan_WorkPlan_' + yearLabel.replace(/\s+/g, '_') + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    return { render: render };
+  })();
+</script>

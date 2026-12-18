@@ -1,5 +1,545 @@
-<!-- WorkPlan - Reusable UI Components (Stage 5) -->
+<!-- WorkPlan - Reusable UI Components, Formatters, Modal/Toast & Mock Preview Store -->
+<div id="wp-modal-root"></div>
+<div id="wp-toast-root" class="wp-toast-container"></div>
+
 <script>
   window.WorkPlan = window.WorkPlan || {};
-  window.WorkPlan.components = window.WorkPlan.components || {};
+
+  /* ==================== UI HELPERS & COMPONENTS ==================== */
+  window.WorkPlan.ui = (function () {
+    function escapeHtml(val) {
+      if (val === null || val === undefined) return '';
+      return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatRupiah(num) {
+      var n = Number(num) || 0;
+      var neg = n < 0 ? '-' : '';
+      var abs = Math.round(Math.abs(n));
+      return neg + 'Rp' + abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function formatDate(dateStr) {
+      if (!dateStr) return '-';
+      var d = new Date(dateStr);
+      if (isNaN(d.getTime())) return escapeHtml(dateStr);
+      return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function formatDateTime(dateStr) {
+      if (!dateStr) return '-';
+      var d = new Date(dateStr);
+      if (isNaN(d.getTime())) return escapeHtml(dateStr);
+      return d.toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function statusBadge(status) {
+      var map = {
+        'Draft': 'wp-badge-draft',
+        'Diajukan': 'wp-badge-diajukan',
+        'Revisi': 'wp-badge-revisi',
+        'Ditolak': 'wp-badge-ditolak',
+        'Disetujui': 'wp-badge-disetujui',
+        'Berlangsung': 'wp-badge-berlangsung',
+        'Selesai': 'wp-badge-selesai',
+        'Menunggu Persetujuan': 'wp-badge-diajukan',
+        'Belum Dievaluasi': 'wp-badge-revisi',
+        'Dalam Proses': 'wp-badge-diajukan',
+        'Selesai Dievaluasi': 'wp-badge-selesai',
+        'Aktif': 'wp-badge-selesai',
+        'Nonaktif': 'wp-badge-ditolak',
+        'Arsip': 'wp-badge-draft',
+        'Sudah Diperiksa': 'wp-badge-selesai',
+        'Perlu Klarifikasi': 'wp-badge-revisi',
+        'Belum Diperiksa': 'wp-badge-diajukan'
+      };
+      var cls = map[status] || 'wp-badge-neutral';
+      return '<span class="wp-badge ' + cls + '">' + escapeHtml(status) + '</span>';
+    }
+
+    function progressBar(percent, isDelayed) {
+      var pct = Math.max(0, Math.min(100, Number(percent) || 0));
+      var cls = pct >= 100 ? 'done' : (isDelayed ? 'danger' : (pct >= 50 ? '' : 'warn'));
+      return (
+        '<div class="wp-progress-wrap">' +
+          '<div class="wp-progress-track">' +
+            '<div class="wp-progress-fill ' + cls + '" style="width:' + pct + '%"></div>' +
+          '</div>' +
+          '<span class="wp-progress-label">' + pct + '%</span>' +
+        '</div>'
+      );
+    }
+
+    function toast(message, type) {
+      var root = document.getElementById('wp-toast-root');
+      if (!root) return;
+      var el = document.createElement('div');
+      el.className = 'wp-toast ' + (type || 'info');
+      el.textContent = message;
+      root.appendChild(el);
+      setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 3600);
+    }
+
+    function openModal(opts) {
+      var root = document.getElementById('wp-modal-root');
+      if (!root) return;
+      var sizeClass = opts.large ? ' wp-modal-lg' : '';
+      root.innerHTML =
+        '<div class="wp-modal-overlay" id="wp-active-modal">' +
+          '<div class="wp-modal' + sizeClass + '" role="dialog" aria-modal="true">' +
+            '<div class="wp-modal-header">' +
+              '<h3>' + escapeHtml(opts.title || '') + '</h3>' +
+              '<button type="button" class="wp-modal-close" id="wp-modal-close-btn" aria-label="Tutup">&times;</button>' +
+            '</div>' +
+            '<div class="wp-modal-body">' + (opts.bodyHtml || '') + '</div>' +
+            (opts.footerHtml ? '<div class="wp-modal-footer">' + opts.footerHtml + '</div>' : '') +
+          '</div>' +
+        '</div>';
+
+      var overlay = document.getElementById('wp-active-modal');
+      var closeBtn = document.getElementById('wp-modal-close-btn');
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      if (overlay) {
+        overlay.addEventListener('click', function (e) {
+          if (e.target === overlay) closeModal();
+        });
+      }
+      if (typeof opts.onMount === 'function') {
+        opts.onMount(root);
+      }
+    }
+
+    function closeModal() {
+      var root = document.getElementById('wp-modal-root');
+      if (root) root.innerHTML = '';
+    }
+
+    function icon(name) {
+      var paths = {
+        dashboard: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+        programs: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
+        approvals: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+        budgets: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+        monitoring: '<path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/>',
+        evaluations: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/>',
+        reports: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+        users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        divisions: '<path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>',
+        years: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+        audit: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4l3 2"/>',
+        settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
+      };
+      return (
+        '<svg class="wp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+          (paths[name] || paths.programs) +
+        '</svg>'
+      );
+    }
+
+    return {
+      escapeHtml: escapeHtml,
+      formatRupiah: formatRupiah,
+      formatDate: formatDate,
+      formatDateTime: formatDateTime,
+      statusBadge: statusBadge,
+      progressBar: progressBar,
+      toast: toast,
+      openModal: openModal,
+      closeModal: closeModal,
+      icon: icon
+    };
+  })();
+
+  /* ==================== INTERACTIVE MOCK DATA STORE (FRONTEND PREVIEW) ==================== */
+  window.WorkPlan.mockStore = (function () {
+    var data = {
+      workYears: [
+        { id: 'WY-2026', year: 2026, name: 'Tahun Kerja 2026', startDate: '2026-01-01', endDate: '2026-12-31', isActive: true, status: 'Aktif' },
+        { id: 'WY-2025', year: 2025, name: 'Tahun Kerja 2025', startDate: '2025-01-01', endDate: '2025-12-31', isActive: false, status: 'Arsip' }
+      ],
+      divisions: [
+        { id: 'DIV-KEIMAMAN', name: 'Keimaman', description: 'Mengawasi seluruh program dan memberikan persetujuan program kerja.', active: true },
+        { id: 'DIV-KEUANGAN', name: 'Keuangan', description: 'Memeriksa, mengevaluasi, dan memantau anggaran program.', active: true },
+        { id: 'DIV-PENEROBOS', name: 'Penerobos', description: 'Mengelola program pengajian dan kegiatan keagamaan.', active: true },
+        { id: 'DIV-MUDA-MUDI', name: 'Pengurus Muda-mudi', description: 'Mengelola program dan kegiatan kepemudaan.', active: true },
+        { id: 'DIV-PPG', name: 'PPG', description: 'Mengelola program caberawit dan kegiatan anak-anak sesuai lingkup PPG.', active: true }
+      ],
+      users: [
+        { id: 'USR-001', name: 'Ahmad Fauzi', email: 'admin@workplan.org', role: 'ADMIN', roleLabel: 'Admin', divisionId: null, isKeimamanApprover: false, active: true },
+        { id: 'USR-002', name: 'Ust. Abdullah Hakim', email: 'keimaman@workplan.org', role: 'KEIMAMAN', roleLabel: 'Keimaman', divisionId: 'DIV-KEIMAMAN', isKeimamanApprover: true, active: true },
+        { id: 'USR-003', name: 'H. Rahmat Hidayat', email: 'keimaman2@workplan.org', role: 'KEIMAMAN', roleLabel: 'Keimaman', divisionId: 'DIV-KEIMAMAN', isKeimamanApprover: true, active: true },
+        { id: 'USR-004', name: 'Siti Aminah', email: 'keuangan@workplan.org', role: 'KEUANGAN', roleLabel: 'Keuangan', divisionId: 'DIV-KEUANGAN', isKeimamanApprover: false, active: true },
+        { id: 'USR-005', name: 'Budi Santoso', email: 'penerobos@workplan.org', role: 'USER_DIVISI', roleLabel: 'User Divisi', divisionId: 'DIV-PENEROBOS', isKeimamanApprover: false, active: true },
+        { id: 'USR-006', name: 'Rizky Pratama', email: 'mudamudi@workplan.org', role: 'USER_DIVISI', roleLabel: 'User Divisi', divisionId: 'DIV-MUDA-MUDI', isKeimamanApprover: false, active: true },
+        { id: 'USR-007', name: 'Nurul Aini', email: 'ppg@workplan.org', role: 'USER_DIVISI', roleLabel: 'User Divisi', divisionId: 'DIV-PPG', isKeimamanApprover: false, active: true }
+      ],
+      programs: [
+        {
+          id: 'PRG-2026-001',
+          name: 'Pengajian Akbar Triwulan I & Kajian Tematik',
+          description: 'Pengajian gabungan seluruh warga untuk penguatan pemahaman keagamaan dan silaturahmi awal tahun.',
+          objective: 'Meningkatkan kehadiran jamaah dan pemahaman materi keagamaan secara terstruktur.',
+          workYearId: 'WY-2026',
+          divisionId: 'DIV-PENEROBOS',
+          supportingDivisionIds: ['DIV-MUDA-MUDI'],
+          startDate: '2026-02-10',
+          endDate: '2026-03-15',
+          picName: 'Budi Santoso',
+          members: ['Hendra Wijaya', 'M. Iqbal', 'Dedi Kurniawan'],
+          targetAudience: 'Seluruh jamaah (350 peserta)',
+          expectedOutput: 'Terselenggaranya 1 kali pengajian akbar dengan kehadiran minimal 85% dan dokumentasi materi.',
+          status: 'Selesai',
+          progress: 100,
+          createdBy: 'USR-005',
+          archived: false,
+          attachments: ['Proposal_Pengajian_Q1.pdf', 'Dokumentasi_Kegiatan.pdf'],
+          budgets: [
+            { id: 'BDG-001', name: 'Konsumsi', description: 'Snack & makan siang 350 peserta', qty: 350, unit: 'paket', unitPrice: 15000 },
+            { id: 'BDG-002', name: 'Perlengkapan', description: 'Sewa sound system & tenda', qty: 1, unit: 'paket', unitPrice: 1750000 },
+            { id: 'BDG-003', name: 'Dokumentasi', description: 'Foto, video, dan spanduk', qty: 1, unit: 'paket', unitPrice: 500000 }
+          ],
+          approvedBudgetTotal: 7500000
+        },
+        {
+          id: 'PRG-2026-002',
+          name: 'Kemah Bakti & Leadership Muda-Mudi',
+          description: 'Pelatihan kepemimpinan, keakraban, dan bakti sosial bagi generasi muda organisasi.',
+          objective: 'Membentuk kader muda yang mandiri, berakhlak baik, dan siap berorganisasi.',
+          workYearId: 'WY-2026',
+          divisionId: 'DIV-MUDA-MUDI',
+          supportingDivisionIds: ['DIV-PENEROBOS'],
+          startDate: '2026-05-01',
+          endDate: '2026-07-30',
+          picName: 'Rizky Pratama',
+          members: ['Farhan N.', 'Aisyah Putri', 'Dimas Aditya'],
+          targetAudience: 'Remaja & pemuda usia 16–25 tahun (80 peserta)',
+          expectedOutput: '80 peserta mengikuti pelatihan penuh dan terbentuk 4 tim proyek sosial.',
+          status: 'Berlangsung',
+          progress: 65,
+          createdBy: 'USR-006',
+          archived: false,
+          attachments: ['TOR_Kemah_Bakti_2026.pdf'],
+          budgets: [
+            { id: 'BDG-004', name: 'Konsumsi', description: 'Konsumsi 2 hari 80 peserta', qty: 80, unit: 'orang', unitPrice: 45000 },
+            { id: 'BDG-005', name: 'Transportasi', description: 'Sewa 2 bus pulang-pergi', qty: 2, unit: 'unit', unitPrice: 1200000 },
+            { id: 'BDG-006', name: 'Perlengkapan', description: 'Tenda, P3K, dan alat outbound', qty: 1, unit: 'paket', unitPrice: 1500000 },
+            { id: 'BDG-007', name: 'Dokumentasi', description: 'Banner & media publikasi', qty: 1, unit: 'paket', unitPrice: 500000 }
+          ],
+          approvedBudgetTotal: 8000000
+        },
+        {
+          id: 'PRG-2026-003',
+          name: 'Festival Anak Sholeh & Lomba Caberawit',
+          description: 'Ajang evaluasi dan apresiasi hafalan, adab, serta kreativitas anak-anak binaan PPG.',
+          objective: 'Memotivasi semangat belajar agama anak-anak caberawit secara menyenangkan.',
+          workYearId: 'WY-2026',
+          divisionId: 'DIV-PPG',
+          supportingDivisionIds: ['DIV-MUDA-MUDI', 'DIV-PENEROBOS'],
+          startDate: '2026-08-15',
+          endDate: '2026-10-20',
+          picName: 'Nurul Aini',
+          members: ['Lina Marlina', 'Ratna Dewi', 'Fajar Sidik'],
+          targetAudience: 'Anak-anak usia 6–12 tahun (120 peserta)',
+          expectedOutput: 'Terlaksananya 5 cabang lomba dengan partisipasi minimal 100 anak.',
+          status: 'Disetujui',
+          progress: 20,
+          createdBy: 'USR-007',
+          archived: false,
+          attachments: ['Rencana_Festival_Caberawit.pdf'],
+          budgets: [
+            { id: 'BDG-008', name: 'Konsumsi', description: 'Snack anak & pendamping', qty: 150, unit: 'kotak', unitPrice: 12000 },
+            { id: 'BDG-009', name: 'Hadiah & Piala', description: 'Piala 5 cabang & bingkisan peserta', qty: 1, unit: 'paket', unitPrice: 2200000 },
+            { id: 'BDG-010', name: 'Perlengkapan', description: 'Dekorasi panggung & ATK lomba', qty: 1, unit: 'paket', unitPrice: 1000000 }
+          ],
+          approvedBudgetTotal: 5000000
+        },
+        {
+          id: 'PRG-2026-004',
+          name: 'Workshop Kurikulum Pengajar Caberawit',
+          description: 'Pelatihan metode pembelajaran interaktif bagi seluruh tenaga pengajar PPG.',
+          objective: 'Meningkatkan standar kualitas penyampaian materi kurikulum PPG.',
+          workYearId: 'WY-2026',
+          divisionId: 'DIV-PPG',
+          supportingDivisionIds: [],
+          startDate: '2026-11-05',
+          endDate: '2026-11-28',
+          picName: 'Nurul Aini',
+          members: ['Siti Rahmah', 'Yusuf Maulana'],
+          targetAudience: '25 guru & asisten pengajar PPG',
+          expectedOutput: 'Modul ajar baru dan 25 guru tersertifikasi internal.',
+          status: 'Diajukan',
+          progress: 0,
+          createdBy: 'USR-007',
+          archived: false,
+          attachments: ['Draft_Silabus_PPG.pdf'],
+          budgets: [
+            { id: 'BDG-011', name: 'Konsumsi', description: 'Makan siang & coffee break', qty: 30, unit: 'orang', unitPrice: 35000 },
+            { id: 'BDG-012', name: 'Cetak Modul', description: 'Buku panduan kurikulum PPG', qty: 30, unit: 'eksemplar', unitPrice: 40000 },
+            { id: 'BDG-013', name: 'Narasumber', description: 'Transportasi pemateri', qty: 2, unit: 'orang', unitPrice: 500000 }
+          ],
+          approvedBudgetTotal: 0
+        },
+        {
+          id: 'PRG-2026-005',
+          name: 'Rapat Koordinasi & Pembinaan Pengurus Inti',
+          description: 'Program internal Keimaman untuk penyelarasan visi dan evaluasi tengah tahun seluruh divisi.',
+          objective: 'Memastikan seluruh divisi berjalan searah dengan target tahunan organisasi.',
+          workYearId: 'WY-2026',
+          divisionId: 'DIV-KEIMAMAN',
+          supportingDivisionIds: ['DIV-KEUANGAN'],
+          startDate: '2026-10-01',
+          endDate: '2026-10-15',
+          picName: 'Ust. Abdullah Hakim',
+          members: ['H. Rahmat Hidayat'],
+          targetAudience: 'Seluruh koordinator divisi (20 orang)',
+          expectedOutput: 'Notulensi evaluasi tengah tahun dan daftar tindak lanjut.',
+          status: 'Diajukan',
+          progress: 0,
+          createdBy: 'USR-002',
+          archived: false,
+          attachments: [],
+          budgets: [
+            { id: 'BDG-014', name: 'Konsumsi', description: 'Makan malam & snack rapat', qty: 25, unit: 'paket', unitPrice: 35000 },
+            { id: 'BDG-015', name: 'Perlengkapan', description: 'ATK dan cetak materi evaluasi', qty: 1, unit: 'paket', unitPrice: 375000 }
+          ],
+          approvedBudgetTotal: 0
+        },
+        {
+          id: 'PRG-2026-006',
+          name: 'Kajian Rutin Kitab & Pelatihan Mubaligh Muda',
+          description: 'Pembinaan berkala kemampuan ceramah dan pemahaman kitab bagi mubaligh muda.',
+          objective: 'Menyiapkan kader penerobos yang kompeten untuk pengajian rutin.',
+          workYearId: 'WY-2026',
+          divisionId: 'DIV-PENEROBOS',
+          supportingDivisionIds: ['DIV-MUDA-MUDI'],
+          startDate: '2026-09-01',
+          endDate: '2026-12-10',
+          picName: 'Budi Santoso',
+          members: ['M. Iqbal', 'Arif Rahman'],
+          targetAudience: '20 calon mubaligh muda',
+          expectedOutput: '12 sesi kajian terlaksana dan 15 peserta lulus praktik khutbah.',
+          status: 'Revisi',
+          progress: 0,
+          createdBy: 'USR-005',
+          archived: false,
+          attachments: ['Rencana_Kajian_Mubaligh.pdf'],
+          budgets: [
+            { id: 'BDG-016', name: 'Kitab & Referensi', description: 'Pengadaan kitab panduan', qty: 20, unit: 'paket', unitPrice: 120000 },
+            { id: 'BDG-017', name: 'Konsumsi', description: 'Snack 12 pertemuan', qty: 12, unit: 'pertemuan', unitPrice: 200000 }
+          ],
+          approvedBudgetTotal: 0
+        },
+        {
+          id: 'PRG-2026-007',
+          name: 'Turnamen Futsal Persahabatan Pemuda',
+          description: 'Kegiatan olahraga untuk mempererat keakraban pemuda antarwilayah.',
+          objective: 'Membangun kebersamaan dan gaya hidup sehat di kalangan muda-mudi.',
+          workYearId: 'WY-2026',
+          divisionId: 'DIV-MUDA-MUDI',
+          supportingDivisionIds: [],
+          startDate: '2026-11-20',
+          endDate: '2026-12-05',
+          picName: 'Rizky Pratama',
+          members: ['Dimas Aditya'],
+          targetAudience: 'Pemuda (60 peserta)',
+          expectedOutput: 'Terlaksananya 1 hari turnamen persahabatan.',
+          status: 'Draft',
+          progress: 0,
+          createdBy: 'USR-006',
+          archived: false,
+          attachments: [],
+          budgets: [
+            { id: 'BDG-018', name: 'Sewa Lapangan', description: 'Sewa lapangan 6 jam', qty: 6, unit: 'jam', unitPrice: 150000 },
+            { id: 'BDG-019', name: 'Konsumsi', description: 'Air mineral & snack', qty: 60, unit: 'paket', unitPrice: 15000 }
+          ],
+          approvedBudgetTotal: 0
+        },
+        {
+          id: 'PRG-2025-001',
+          name: 'Semarak Ramadhan & Santunan 2025',
+          description: 'Rangkaian kegiatan buka bersama, tadarus, dan santunan tahun kerja 2025.',
+          objective: 'Meningkatkan kepedulian sosial dan kekhusyukan ibadah Ramadhan 2025.',
+          workYearId: 'WY-2025',
+          divisionId: 'DIV-PENEROBOS',
+          supportingDivisionIds: ['DIV-MUDA-MUDI', 'DIV-PPG'],
+          startDate: '2025-03-05',
+          endDate: '2025-03-28',
+          picName: 'Budi Santoso',
+          members: ['Rizky Pratama', 'Nurul Aini'],
+          targetAudience: 'Seluruh jamaah & 50 anak yatim',
+          expectedOutput: 'Tersalurnya 50 paket santunan dan 4 pekan kegiatan Ramadhan.',
+          status: 'Selesai',
+          progress: 100,
+          createdBy: 'USR-005',
+          archived: true,
+          attachments: ['LPJ_Ramadhan_2025.pdf'],
+          budgets: [
+            { id: 'BDG-020', name: 'Santunan', description: 'Paket santunan 50 anak', qty: 50, unit: 'paket', unitPrice: 150000 },
+            { id: 'BDG-021', name: 'Konsumsi Buka Bersama', description: '4 kali buka bersama', qty: 4, unit: 'kegiatan', unitPrice: 1250000 }
+          ],
+          approvedBudgetTotal: 12500000
+        }
+      ],
+      approvals: [
+        { id: 'APR-001', programId: 'PRG-2026-001', deciderId: 'USR-002', deciderName: 'Ust. Abdullah Hakim', decision: 'Disetujui', note: 'Program sangat strategis untuk awal tahun. Lanjutkan koordinasi teknis dengan Keuangan.', createdAt: '2026-01-18T09:15:00+07:00' },
+        { id: 'APR-002', programId: 'PRG-2026-002', deciderId: 'USR-002', deciderName: 'Ust. Abdullah Hakim', decision: 'Disetujui', note: 'Disetujui. Pastikan aspek keamanan dan pendampingan kegiatan luar ruang diperhatikan.', createdAt: '2026-04-04T14:20:00+07:00' },
+        { id: 'APR-003', programId: 'PRG-2026-003', deciderId: 'USR-003', deciderName: 'H. Rahmat Hidayat', decision: 'Disetujui', note: 'Disetujui penuh untuk pembinaan generasi caberawit.', createdAt: '2026-07-22T10:05:00+07:00' },
+        { id: 'APR-004', programId: 'PRG-2026-006', deciderId: 'USR-002', deciderName: 'Ust. Abdullah Hakim', decision: 'Revisi', note: 'Mohon rincikan jadwal 12 pertemuan dan sesuaikan harga satuan kitab sesuai penawaran terbaru.', createdAt: '2026-08-20T16:45:00+07:00' }
+      ],
+      budgetReviews: [
+        { id: 'BRV-001', programId: 'PRG-2026-001', reviewerName: 'Siti Aminah', status: 'Sudah Diperiksa', note: 'Rincian harga satuan konsumsi dan tenda wajar sesuai standar tahun ini.', createdAt: '2026-01-20T11:30:00+07:00' },
+        { id: 'BRV-002', programId: 'PRG-2026-002', reviewerName: 'Siti Aminah', status: 'Perlu Klarifikasi', note: 'Mohon lampirkan perbandingan penawaran sewa bus dari minimal 2 vendor sebelum pencairan tahap 2.', createdAt: '2026-04-08T09:40:00+07:00' }
+      ],
+      budgetRevisions: [
+        {
+          id: 'REV-001',
+          programId: 'PRG-2026-002',
+          requestedBy: 'USR-006',
+          requestedByName: 'Rizky Pratama',
+          reason: 'Jumlah peserta pendaftar meningkat dari 80 menjadi 100 orang sehingga perlu penyesuaian konsumsi dan tambahan 1 tenda.',
+          oldTotal: 8000000,
+          newTotal: 9200000,
+          newItems: [
+            { id: 'BDG-004', name: 'Konsumsi', description: 'Konsumsi 2 hari 100 peserta', qty: 100, unit: 'orang', unitPrice: 45000 },
+            { id: 'BDG-005', name: 'Transportasi', description: 'Sewa 2 bus pulang-pergi', qty: 2, unit: 'unit', unitPrice: 1200000 },
+            { id: 'BDG-006', name: 'Perlengkapan', description: 'Tenda tambahan, P3K, dan alat outbound', qty: 1, unit: 'paket', unitPrice: 1800000 },
+            { id: 'BDG-007', name: 'Dokumentasi', description: 'Banner & media publikasi', qty: 1, unit: 'paket', unitPrice: 500000 }
+          ],
+          status: 'Menunggu Persetujuan',
+          decisionNote: '',
+          decidedByName: '',
+          createdAt: '2026-06-12T13:10:00+07:00',
+          decidedAt: ''
+        }
+      ],
+      transactions: [
+        { id: 'TRX-001', programId: 'PRG-2026-001', budgetItemId: 'BDG-001', budgetItemName: 'Konsumsi', date: '2026-02-28', amount: 5100000, description: 'Pelunasan katering 340 paket peserta', attachment: 'Nota_Katering_001.jpg', recordedBy: 'Siti Aminah' },
+        { id: 'TRX-002', programId: 'PRG-2026-001', budgetItemId: 'BDG-002', budgetItemName: 'Perlengkapan', date: '2026-03-02', amount: 1700000, description: 'Sewa sound system & tenda utama', attachment: 'Kwitansi_Sound.pdf', recordedBy: 'Siti Aminah' },
+        { id: 'TRX-003', programId: 'PRG-2026-001', budgetItemId: 'BDG-003', budgetItemName: 'Dokumentasi', date: '2026-03-05', amount: 450000, description: 'Cetak spanduk & dokumentasi', attachment: 'Nota_Cetak.jpg', recordedBy: 'Siti Aminah' },
+        { id: 'TRX-004', programId: 'PRG-2026-002', budgetItemId: 'BDG-005', budgetItemName: 'Transportasi', date: '2026-05-15', amount: 1200000, description: 'DP sewa 2 unit bus pariwisata', attachment: 'Bukti_DP_Bus.pdf', recordedBy: 'Siti Aminah' },
+        { id: 'TRX-005', programId: 'PRG-2026-002', budgetItemId: 'BDG-006', budgetItemName: 'Perlengkapan', date: '2026-06-03', amount: 950000, description: 'Pembelian perlengkapan P3K & bahan outbound', attachment: 'Struk_Perlengkapan.jpg', recordedBy: 'Siti Aminah' },
+        { id: 'TRX-006', programId: 'PRG-2025-001', budgetItemId: 'BDG-020', budgetItemName: 'Santunan', date: '2025-03-20', amount: 7500000, description: 'Penyaluran santunan 50 anak yatim', attachment: 'Berita_Acara_Santunan.pdf', recordedBy: 'Siti Aminah' },
+        { id: 'TRX-007', programId: 'PRG-2025-001', budgetItemId: 'BDG-021', budgetItemName: 'Konsumsi Buka Bersama', date: '2025-03-25', amount: 4650000, description: 'Total konsumsi 4 kali buka bersama', attachment: 'Rekap_Nota_Ramadhan.pdf', recordedBy: 'Siti Aminah' }
+      ],
+      progressLogs: [
+        { id: 'PRL-001', programId: 'PRG-2026-001', status: 'Selesai', percent: 100, note: 'Kegiatan terlaksana lancar, dihadiri 340 jamaah.', obstacle: 'Hujan ringan saat pembukaan namun terkendali dengan tenda.', documentation: 'Folder_Foto_Pengajian_Q1', updatedBy: 'Budi Santoso', updatedAt: '2026-03-15T17:00:00+07:00' },
+        { id: 'PRL-002', programId: 'PRG-2026-002', status: 'Berlangsung', percent: 65, note: 'Survei lokasi selesai, pendaftaran mencapai 95 peserta, DP transportasi dibayar.', obstacle: 'Kapasitas tenda awal kurang untuk lonjakan peserta — sedang mengajukan revisi anggaran.', documentation: 'Foto_Survei_Lokasi.jpg', updatedBy: 'Rizky Pratama', updatedAt: '2026-06-14T10:30:00+07:00' },
+        { id: 'PRL-003', programId: 'PRG-2026-003', status: 'Disetujui', percent: 20, note: 'Pembentukan panitia inti dan penyusunan juknis 5 cabang lomba.', obstacle: 'Belum ada kendala berarti.', documentation: 'Juknis_Lomba_Draft.pdf', updatedBy: 'Nurul Aini', updatedAt: '2026-08-05T15:00:00+07:00' }
+      ],
+      evaluations: [
+        {
+          id: 'EVL-001',
+          programId: 'PRG-2026-001',
+          status: 'Selesai Dievaluasi',
+          executionResult: 'Pengajian Akbar Triwulan I berjalan tertib dengan kehadiran 340 dari target 350 jamaah (97%). Materi tersampaikan dengan baik.',
+          targetsAchieved: 'Kehadiran melampaui 85%, dokumentasi video lengkap, efisiensi anggaran Rp250.000.',
+          targetsNotAchieved: 'Distribusi ringkasan materi cetak terlambat 15 menit saat registrasi.',
+          obstacles: 'Hujan ringan menjelang acara menyebabkan antrean parkir sementara.',
+          recommendations: 'Tambahkan petugas pengarah parkir dari Muda-mudi dan siapkan materi QR digital.',
+          documentation: 'Laporan_Evaluasi_Q1.pdf',
+          updatedBy: 'Budi Santoso',
+          updatedAt: '2026-03-22T11:00:00+07:00'
+        },
+        {
+          id: 'EVL-002',
+          programId: 'PRG-2025-001',
+          status: 'Selesai Dievaluasi',
+          executionResult: 'Seluruh rangkaian Ramadhan 2025 dan santunan 50 anak terlaksana tepat waktu.',
+          targetsAchieved: '100% paket santunan tersalurkan, partisipasi lintas divisi solid.',
+          targetsNotAchieved: 'Tidak ada target utama yang meleset.',
+          obstacles: 'Koordinasi jadwal konsumsi sempat padat pada pekan ke-3.',
+          recommendations: 'Bentuk jadwal piket konsumsi 2 pekan sebelum Ramadhan.',
+          documentation: 'Evaluasi_Ramadhan_2025.pdf',
+          updatedBy: 'Budi Santoso',
+          updatedAt: '2025-04-04T09:00:00+07:00'
+        }
+      ],
+      auditLogs: [
+        { id: 'AUD-001', userName: 'Budi Santoso', role: 'USER_DIVISI', action: 'PROGRAM_SUBMIT', target: 'PRG-2026-001', before: 'Draft', after: 'Diajukan', createdAt: '2026-01-15T08:30:00+07:00' },
+        { id: 'AUD-002', userName: 'Ust. Abdullah Hakim', role: 'KEIMAMAN', action: 'PROGRAM_APPROVE', target: 'PRG-2026-001', before: 'Diajukan', after: 'Disetujui', createdAt: '2026-01-18T09:15:00+07:00' },
+        { id: 'AUD-003', userName: 'Siti Aminah', role: 'KEUANGAN', action: 'BUDGET_REVIEW', target: 'PRG-2026-001', before: 'Belum Diperiksa', after: 'Sudah Diperiksa', createdAt: '2026-01-20T11:30:00+07:00' },
+        { id: 'AUD-004', userName: 'Siti Aminah', role: 'KEUANGAN', action: 'REALIZATION_RECORD', target: 'TRX-001 (PRG-2026-001)', before: 'Rp0', after: 'Rp5.100.000', createdAt: '2026-02-28T16:10:00+07:00' },
+        { id: 'AUD-005', userName: 'Rizky Pratama', role: 'USER_DIVISI', action: 'BUDGET_REVISION_REQUEST', target: 'REV-001 (PRG-2026-002)', before: 'Rp8.000.000', after: 'Rp9.200.000 (Menunggu)', createdAt: '2026-06-12T13:10:00+07:00' },
+        { id: 'AUD-006', userName: 'Ust. Abdullah Hakim', role: 'KEIMAMAN', action: 'PROGRAM_REVISION_REQUEST', target: 'PRG-2026-006', before: 'Diajukan', after: 'Revisi', createdAt: '2026-08-20T16:45:00+07:00' }
+      ],
+      settings: {
+        organizationName: 'Organisasi WorkPlan',
+        spreadsheetId: '(Belum terhubung — Mode Preview Frontend)',
+        driveFolderId: '(Belum terhubung — Mode Preview Frontend)',
+        sessionTimeoutHours: 6
+      }
+    };
+
+    function calcBudgetTotal(items) {
+      return (items || []).reduce(function (sum, it) {
+        return sum + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0);
+      }, 0);
+    }
+
+    function getRealizationTotal(programId) {
+      return data.transactions
+        .filter(function (t) { return t.programId === programId; })
+        .reduce(function (sum, t) { return sum + (Number(t.amount) || 0); }, 0);
+    }
+
+    function getDivisionName(divId) {
+      var found = data.divisions.find(function (d) { return d.id === divId; });
+      return found ? found.name : '-';
+    }
+
+    function getLatestReview(programId) {
+      var list = data.budgetReviews.filter(function (r) { return r.programId === programId; });
+      return list.length ? list[list.length - 1] : null;
+    }
+
+    function getEvaluation(programId) {
+      return data.evaluations.find(function (e) { return e.programId === programId; }) || null;
+    }
+
+    function addAudit(user, action, target, before, after) {
+      data.auditLogs.unshift({
+        id: 'AUD-' + String(data.auditLogs.length + 1).padStart(3, '0'),
+        userName: user ? user.name : 'System',
+        role: user ? user.role : 'SYSTEM',
+        action: action,
+        target: target,
+        before: before || '-',
+        after: after || '-',
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    function isProgramDelayed(program) {
+      if (!program || program.status === 'Selesai' || program.status === 'Ditolak' || program.status === 'Draft') {
+        return false;
+      }
+      var end = new Date(program.endDate);
+      var now = new Date();
+      return !isNaN(end.getTime()) && end < now && Number(program.progress) < 100;
+    }
+
+    return {
+      data: data,
+      calcBudgetTotal: calcBudgetTotal,
+      getRealizationTotal: getRealizationTotal,
+      getDivisionName: getDivisionName,
+      getLatestReview: getLatestReview,
+      getEvaluation: getEvaluation,
+      addAudit: addAudit,
+      isProgramDelayed: isProgramDelayed
+    };
+  })();
 </script>

@@ -12,6 +12,7 @@
     "clasp:pull": "clasp pull",
     "clasp:open": "clasp open",
     "clasp:deploy": "clasp deploy",
+    "preview": "node scripts/preview-server.js",
     "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
