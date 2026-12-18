@@ -60,12 +60,16 @@ npm run clasp:create
 
 Atau jika sudah memiliki Script ID, salin `.clasp.json.example` menjadi `.clasp.json` lalu isi `scriptId`.
 
-### 4. Push & Deploy
+### 4. Preflight, Push & Deploy
 
 ```powershell
+npm run preflight
+npm run clasp:status
 npm run clasp:push
 npm run clasp:open
 ```
+
+Panduan deployment lengkap (akun Gmail pribadi, auto-setup Google Sheets & Drive, Web App deployment, serta UAT) tersedia di [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ---
 
@@ -87,4 +91,4 @@ npm run clasp:open
 | Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Selesai |
 | Stage 13 | Audit log | Selesai (terintegrasi di semua modul) |
 | Stage 14 | Pengujian integrasi Frontend↔Backend dan keamanan | Selesai |
-| Stage 15 | Deployment dan evaluasi penggunaan (`clasp` & GitHub) | Berikutnya |
+| Stage 15 | Deployment dan evaluasi penggunaan (`clasp` & GitHub) | Selesai (Siap Deploy) |

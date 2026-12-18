@@ -1,5 +1,17 @@
-# Ignore everything by default, then allow GAS source files inside rootDir (src)
-**/**
-!appsscript.json
-!**/*.gs
-!**/*.html
+# File/folder di luar src/ atau non-Apps Script yang diabaikan oleh clasp
+node_modules/**
+tests/**
+docs/**
+scripts/**
+.git/**
+.vscode/**
+.idea/**
+*.md
+package.json
+package-lock.json
+.gitignore
+.clasp.json
+.clasp.json.example
+.clasprc.json
+.env
+.env.*
