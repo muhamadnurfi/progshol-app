@@ -84,7 +84,7 @@ npm run clasp:open
 | Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Selesai |
 | Stage 10 | Monitoring program | Selesai |
 | Stage 11 | Evaluation | Selesai |
-| Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Berikutnya |
-| Stage 13 | Audit log | Menunggu |
-| Stage 14 | Pengujian integrasi dan keamanan | Menunggu |
+| Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Selesai |
+| Stage 13 | Audit log | Selesai (terintegrasi di semua modul) |
+| Stage 14 | Pengujian integrasi Frontend↔Backend dan keamanan | Berikutnya |
 | Stage 15 | Deployment dan evaluasi penggunaan | Menunggu |
