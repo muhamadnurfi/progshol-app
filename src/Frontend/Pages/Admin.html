@@ -260,7 +260,10 @@
           (isLive
             ? '<div class="wp-alert wp-alert-success">Aplikasi berjalan dalam <strong>Mode Live Google Apps Script</strong> dan terhubung langsung ke Google Sheets & Google Drive.</div>'
             : '<div class="wp-alert wp-alert-info">Saat ini tampilan berjalan dalam <strong>Mode Preview Frontend (Mock Data)</strong>. Setelah di-deploy via <code>clasp</code>, aplikasi otomatis beralih ke Google Sheets.</div>') +
-          '<div class="wp-form-group"><label class="wp-label">Nama Organisasi</label><input class="wp-input" value="' + ui.escapeHtml(s.organizationName) + '" disabled /></div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Nama Organisasi</label><input class="wp-input" value="' + ui.escapeHtml(s.organizationName) + '" disabled /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Environment Aktif</label><input class="wp-input font-bold" value="' + ui.escapeHtml(s.environment || 'Preview Lokal') + '" disabled /></div>' +
+          '</div>' +
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Status Google Spreadsheet Database</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.spreadsheetId) + '" disabled /></div>' +
             '<div class="wp-form-group"><label class="wp-label">Status Google Drive Root Folder</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.driveFolderId) + '" disabled /></div>' +

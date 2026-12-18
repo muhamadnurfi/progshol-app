@@ -657,6 +657,7 @@
       ],
       settings: {
         organizationName: 'Organisasi Progshol',
+        environment: 'Preview Lokal',
         spreadsheetId: '(Belum terhubung — Mode Preview Frontend)',
         driveFolderId: '(Belum terhubung — Mode Preview Frontend)',
         sessionTimeoutHours: 6
@@ -898,12 +899,16 @@
       });
 
       if (payload.health) {
+        var envName = (payload.environment && payload.environment.name) || (payload.health.environment && payload.health.environment.name) || '';
+        var envDisplay = envName === 'development' ? 'Development (Testing)' : (envName === 'production' ? 'Production (Organisasi)' : 'Belum dikonfigurasi');
+        var folderLabel = payload.health.driveFolderName || 'Progshol_Storage';
         data.settings = {
           organizationName: 'Organisasi Progshol',
+          environment: envDisplay,
           spreadsheetId: payload.health.databaseReady
-            ? 'Terhubung (' + payload.health.verifiedSheets + '/' + payload.health.expectedSheets + ' sheet aktif)'
-            : 'Belum siap — jalankan setupProgsholDatabase()',
-          driveFolderId: payload.health.driveConfigured ? 'Terhubung (Progshol_Storage)' : 'Belum dikonfigurasi',
+            ? 'Terhubung (' + (payload.health.spreadsheetName || 'Progshol_Database') + ' · ' + payload.health.verifiedSheets + '/' + payload.health.expectedSheets + ' sheet aktif)'
+            : (payload.health.databaseError || 'Belum siap — jalankan setupProgsholDatabase()'),
+          driveFolderId: payload.health.driveConfigured ? 'Terhubung (' + folderLabel + ')' : 'Belum dikonfigurasi',
           sessionTimeoutHours: 6
         };
       }

@@ -11,8 +11,11 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <?!= include('Frontend/Styles'); ?>
 </head>
-<body>
+<body data-env="<?= envName ?>" data-env-label="<?= envLabel ?>">
   <div id="wp-loading-bar" class="wp-loading-bar hidden" aria-hidden="true"></div>
+  <div id="wp-env-banner" class="wp-env-banner hidden" role="status">
+    <strong>MODE DEVELOPMENT</strong> — Environment khusus pengujian &amp; data dummy. Tidak terhubung ke data Production.
+  </div>
   <!-- ==================== LOGIN SCREEN ==================== -->
   <section id="view-login" class="wp-auth-wrapper">
     <div class="wp-auth-hero">
@@ -154,6 +157,7 @@
           <h1 id="topbar-title" class="wp-page-heading">Dashboard</h1>
         </div>
         <div class="wp-topbar-right">
+          <span id="env-badge-pill" class="wp-env-badge hidden" title="Environment pengujian Development (terpisah dari Production)">DEV</span>
           <span id="preview-mode-pill" class="wp-mode-pill" title="Menggunakan data simulasi lokal sebelum database Google Sheets dihubungkan">
             <span class="wp-mode-dot"></span> <span class="wp-mode-text">Mode Preview UI</span>
           </span>

@@ -47,14 +47,26 @@ var ApiRouter = (function () {
  * @returns {GoogleAppsScript.HTML.HtmlOutput}
  */
 function doGet(e) {
+  var envInfo =
+    typeof Environment !== 'undefined' && Environment && typeof Environment.getPublicInfo === 'function'
+      ? Environment.getPublicInfo()
+      : { name: '', configured: false, isDevelopment: false, isProduction: false, label: '' };
+
   var template = HtmlService.createTemplateFromFile('Frontend/Index');
   template.appName = Config.APP_NAME;
   template.appVersion = Config.APP_VERSION;
   template.stage = Config.CURRENT_STAGE;
+  template.envName = envInfo.name;
+  template.envLabel = envInfo.label;
+
+  var pageTitle =
+    (envInfo.isDevelopment ? '[DEV] ' : '') +
+    Config.APP_NAME +
+    ' — Sistem Manajemen Program Amal Solih Tahunan';
 
   return template
     .evaluate()
-    .setTitle(Config.APP_NAME + ' — Sistem Manajemen Program Amal Solih Tahunan')
+    .setTitle(pageTitle)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -87,10 +99,15 @@ function ping() {
  * @returns {Object}
  */
 function checkSystemHealth() {
+  var envInfo =
+    typeof Environment !== 'undefined' && Environment && typeof Environment.getPublicInfo === 'function'
+      ? Environment.getPublicInfo()
+      : { name: '', configured: true, isDevelopment: false, isProduction: false, label: '' };
   var spreadsheetId = Config.getSpreadsheetId();
   var driveFolderId = Config.getDriveRootFolderId();
   var dbConnected = false;
   var existingSheets = 0;
+  var dbError = '';
 
   if (spreadsheetId) {
     try {
@@ -102,6 +119,7 @@ function checkSystemHealth() {
       dbConnected = existingSheets === expected.length;
     } catch (e) {
       dbConnected = false;
+      dbError = (e && e.message) || '';
     }
   }
 
@@ -109,9 +127,13 @@ function checkSystemHealth() {
     app: Config.APP_NAME,
     version: Config.APP_VERSION,
     stage: Config.CURRENT_STAGE,
+    environment: envInfo,
     serverTime: Utils.nowIso(),
     databaseConfigured: Boolean(spreadsheetId),
     databaseReady: dbConnected,
+    databaseError: dbError,
+    spreadsheetName: typeof Config.getSpreadsheetName === 'function' ? Config.getSpreadsheetName() : Config.SPREADSHEET_NAME,
+    driveFolderName: typeof Config.getDriveRootFolderName === 'function' ? Config.getDriveRootFolderName() : Config.DRIVE_ROOT_FOLDER_NAME,
     verifiedSheets: existingSheets,
     expectedSheets: Schema.getAllTableNames().length,
     driveConfigured: Boolean(driveFolderId)
@@ -235,9 +257,14 @@ function buildAppBootstrap(actor, options) {
     : [];
 
   var health = actor.role_code === Config.ROLES.ADMIN ? checkSystemHealth() : null;
+  var envInfo =
+    typeof Environment !== 'undefined' && Environment && typeof Environment.getPublicInfo === 'function'
+      ? Environment.getPublicInfo()
+      : { name: '', configured: false, isDevelopment: false, isProduction: false, label: '' };
 
   return {
     user: actor,
+    environment: envInfo,
     workYears: workYears,
     divisions: divisions,
     roles: roles,
@@ -330,6 +357,16 @@ function apiDispatch(action, payload, token) {
     var route = ApiRouter.get(action);
     if (!route) {
       return Response.fail(Response.CODES.NOT_IMPLEMENTED, 'Endpoint "' + action + '" belum diimplementasikan.');
+    }
+
+    if (
+      action !== 'system.ping' &&
+      action !== 'system.health' &&
+      typeof Environment !== 'undefined' &&
+      Environment &&
+      typeof Environment.requireConfigured === 'function'
+    ) {
+      Environment.requireConfigured();
     }
 
     var sessionUser = null;

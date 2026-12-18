@@ -10,7 +10,9 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   const html = renderGasTemplate(INDEX_PATH, {
     appName: 'Progshol',
     appVersion: '0.1.0',
-    stage: 'Frontend Preview'
+    stage: 'Frontend Preview',
+    envName: 'development',
+    envLabel: 'DEVELOPMENT'
   });
 
   assert.equal(html.includes('<?'), false, 'Masih ada tag pembuka GAS template yang belum ter-expand');
@@ -32,13 +34,18 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   assert.equal(html.includes('id="btn-sidebar-close"'), true);
   assert.equal(html.includes('font-size: 16px;'), true, 'Ukuran font input minimal 16px untuk mencegah auto-zoom iOS');
   assert.equal(html.includes('localStorage.getItem'), true, 'Token sesi harus mendukung persistensi localStorage');
+  assert.equal(html.includes('id="wp-env-banner"'), true, 'Banner penanda environment DEV harus tersedia');
+  assert.equal(html.includes('id="env-badge-pill"'), true, 'Badge penanda environment DEV harus tersedia');
+  assert.equal(html.includes('data-env="development"'), true);
 });
 
 test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua modul halaman', () => {
   const html = renderGasTemplate(INDEX_PATH, {
     appName: 'Progshol',
     appVersion: '0.1.0',
-    stage: 'Frontend Preview'
+    stage: 'Frontend Preview',
+    envName: 'development',
+    envLabel: 'DEVELOPMENT'
   });
 
   const scriptBlocks = [];

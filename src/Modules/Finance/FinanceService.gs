@@ -8,16 +8,20 @@
  *          dengan perhitungan total realisasi & sisa anggaran otomatis.
  */
 var FinanceService = (function () {
-  var APPROVED_EXECUTION_STATUSES = [
-    Config.PROGRAM_STATUS.DISETUJUI,
-    Config.PROGRAM_STATUS.BERLANGSUNG,
-    Config.PROGRAM_STATUS.SELESAI
-  ];
+  function getApprovedExecutionStatuses() {
+    return [
+      Config.PROGRAM_STATUS.DISETUJUI,
+      Config.PROGRAM_STATUS.BERLANGSUNG,
+      Config.PROGRAM_STATUS.SELESAI
+    ];
+  }
 
-  var VALID_REVIEW_STATUSES = [
-    Config.REVIEW_STATUS.SUDAH_DIPERIKSA,
-    Config.REVIEW_STATUS.PERLU_KLARIFIKASI
-  ];
+  function getValidReviewStatuses() {
+    return [
+      Config.REVIEW_STATUS.SUDAH_DIPERIKSA,
+      Config.REVIEW_STATUS.PERLU_KLARIFIKASI
+    ];
+  }
 
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -31,7 +35,7 @@ var FinanceService = (function () {
   }
 
   function isApprovedForFinance(program) {
-    return APPROVED_EXECUTION_STATUSES.indexOf(program.status) !== -1;
+    return getApprovedExecutionStatuses().indexOf(program.status) !== -1;
   }
 
   /* ==================== PEMERIKSAAN ANGGARAN (BR-07 & BR-08) ==================== */
@@ -110,7 +114,7 @@ var FinanceService = (function () {
     if (!programId) {
       throw Response.createError(Response.CODES.VALIDATION_ERROR, 'ID program wajib diisi.');
     }
-    if (VALID_REVIEW_STATUSES.indexOf(reviewStatus) === -1) {
+    if (getValidReviewStatuses().indexOf(reviewStatus) === -1) {
       throw Response.createError(
         Response.CODES.VALIDATION_ERROR,
         'Status pemeriksaan tidak valid. Pilihan: Sudah Diperiksa atau Perlu Klarifikasi.'

@@ -308,6 +308,17 @@
       }
     }
 
+    function applyEnvironmentIndicator(envInfo) {
+      var banner = document.getElementById('wp-env-banner');
+      var badge = document.getElementById('env-badge-pill');
+      var isDev = Boolean(
+        (envInfo && (envInfo.isDevelopment || envInfo.name === 'development')) ||
+        (document.body && document.body.getAttribute && document.body.getAttribute('data-env') === 'development')
+      );
+      if (banner) banner.classList.toggle('hidden', !isDev);
+      if (badge) badge.classList.toggle('hidden', !isDev);
+    }
+
     function computeDataSignature() {
       var d = window.WorkPlan.mockStore && window.WorkPlan.mockStore.data;
       if (!d) return '';
@@ -420,6 +431,9 @@
         .call('app.bootstrap', { fresh: fresh }, { silent: silent })
         .then(function (data) {
           var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(data);
+          if (data && data.environment) {
+            applyEnvironmentIndicator(data.environment);
+          }
           if (hydratedUser) {
             state.user = hydratedUser;
           }
@@ -494,6 +508,9 @@
           tokenStorage.setRoute('dashboard');
           if (res.bootstrap) {
             var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(res.bootstrap);
+            if (res.bootstrap.environment) {
+              applyEnvironmentIndicator(res.bootstrap.environment);
+            }
             if (hydratedUser) state.user = hydratedUser;
             lastSyncAt = Date.now();
             lastDataSignature = computeDataSignature();
@@ -585,6 +602,7 @@
 
     function init() {
       var isLive = window.WorkPlan.api.isGasRuntime();
+      applyEnvironmentIndicator(null);
       if (window.WorkPlan.ui && window.WorkPlan.ui.bindPasswordToggles) {
         window.WorkPlan.ui.bindPasswordToggles(document);
       }

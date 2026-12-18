@@ -203,10 +203,12 @@ function createFullSystemEnv() {
     'src/Backend/Config.gs',
     'src/Backend/Response.gs',
     'src/Backend/Utils.gs',
+    'src/Backend/Environment.gs',
     'src/Database/Schema.gs',
     'src/Database/Setup.gs',
     'src/Database/Seed.gs',
     'src/Backend/Database.gs',
+    'src/Database/DevTools.gs',
     'src/Modules/Users/UserRepository.gs',
     'src/Backend/Authorization.gs',
     'src/Modules/Audit/AuditService.gs',
@@ -229,6 +231,9 @@ function createFullSystemEnv() {
   for (const rel of allGsFiles) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), ctx, { filename: rel });
   }
+
+  // Inisialisasi default environment untuk pengujian E2E
+  vm.runInContext("initProgsholEnvironment('development')", ctx);
 
   return { ctx, cacheStore, props };
 }

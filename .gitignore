@@ -4,6 +4,8 @@ node_modules/
 # Clasp credentials & local binding
 .clasprc.json
 .clasp.json
+.clasp.*.json
+!.clasp.*.json.example
 
 # Environment & secrets
 .env

@@ -7,16 +7,20 @@
  * - Menyimpan riwayat perkembangan secara append-only di `program_progress` + Audit Log.
  */
 var MonitoringService = (function () {
-  var MONITORABLE_STATUSES = [
-    Config.PROGRAM_STATUS.DISETUJUI,
-    Config.PROGRAM_STATUS.BERLANGSUNG,
-    Config.PROGRAM_STATUS.SELESAI
-  ];
+  function getMonitorableStatuses() {
+    return [
+      Config.PROGRAM_STATUS.DISETUJUI,
+      Config.PROGRAM_STATUS.BERLANGSUNG,
+      Config.PROGRAM_STATUS.SELESAI
+    ];
+  }
 
-  var UPDATABLE_STATUSES = [
-    Config.PROGRAM_STATUS.DISETUJUI,
-    Config.PROGRAM_STATUS.BERLANGSUNG
-  ];
+  function getUpdatableStatuses() {
+    return [
+      Config.PROGRAM_STATUS.DISETUJUI,
+      Config.PROGRAM_STATUS.BERLANGSUNG
+    ];
+  }
 
   function buildUserNameMap() {
     var map = {};
@@ -41,7 +45,7 @@ var MonitoringService = (function () {
   }
 
   function canUpdateHelper(actor, program) {
-    if (UPDATABLE_STATUSES.indexOf(program.status) === -1) return false;
+    if (getUpdatableStatuses().indexOf(program.status) === -1) return false;
     if (actor.role_code === Config.ROLES.ADMIN || actor.role_code === Config.ROLES.KEIMAMAN) return true;
     if (
       actor.role_code === Config.ROLES.USER_DIVISI &&
@@ -66,7 +70,7 @@ var MonitoringService = (function () {
     }
 
     var programs = ProgramRepository.enrichProgramList(ProgramRepository.findAll(f)).filter(function (p) {
-      return MONITORABLE_STATUSES.indexOf(p.status) !== -1;
+      return getMonitorableStatuses().indexOf(p.status) !== -1;
     });
 
     var allLogs = Database.getAll(Schema.SHEETS.PROGRAM_PROGRESS);
@@ -159,7 +163,7 @@ var MonitoringService = (function () {
     percent = Math.round(percent);
 
     var requestedStatus = Utils.cleanString(data.status);
-    if (requestedStatus && MONITORABLE_STATUSES.indexOf(requestedStatus) === -1) {
+    if (requestedStatus && getMonitorableStatuses().indexOf(requestedStatus) === -1) {
       throw Response.createError(
         Response.CODES.VALIDATION_ERROR,
         'Status pelaksanaan tidak valid. Pilihan: Disetujui, Berlangsung, atau Selesai.'
@@ -174,7 +178,7 @@ var MonitoringService = (function () {
 
       Authorization.requireCanUpdateProgress(actor, program);
 
-      if (UPDATABLE_STATUSES.indexOf(program.status) === -1) {
+      if (getUpdatableStatuses().indexOf(program.status) === -1) {
         throw Response.createError(
           Response.CODES.CONFLICT,
           'Progres hanya dapat diperbarui untuk program berstatus Disetujui atau Berlangsung (status saat ini: "' + program.status + '").'

@@ -12,6 +12,7 @@ var Config = (function () {
   var DRIVE_SUBFOLDERS = ['Programs', 'Transactions', 'Progress', 'Evaluations', 'Exports'];
 
   var PROP_KEYS = {
+    ENV: 'PROGSHOL_ENV',
     SPREADSHEET_ID: 'PROGSHOL_SPREADSHEET_ID',
     DRIVE_ROOT_FOLDER_ID: 'PROGSHOL_DRIVE_ROOT_FOLDER_ID',
     AUTH_PEPPER: 'PROGSHOL_AUTH_PEPPER',
@@ -96,6 +97,19 @@ var Config = (function () {
     PropertiesService.getScriptProperties().setProperty(key, String(value));
   }
 
+  function getEnvironmentName() {
+    var v = String(getProperty(PROP_KEYS.ENV, '') || '').trim().toLowerCase();
+    return (v === 'development' || v === 'production') ? v : '';
+  }
+
+  function getSpreadsheetName() {
+    return getEnvironmentName() === 'development' ? SPREADSHEET_NAME + '_DEV' : SPREADSHEET_NAME;
+  }
+
+  function getDriveRootFolderName() {
+    return getEnvironmentName() === 'development' ? DRIVE_ROOT_FOLDER_NAME + '_DEV' : DRIVE_ROOT_FOLDER_NAME;
+  }
+
   function getSpreadsheetId() {
     return getPropertyWithLegacy(PROP_KEYS.SPREADSHEET_ID, LEGACY_PROP_KEYS.SPREADSHEET_ID, '');
   }
@@ -148,6 +162,9 @@ var Config = (function () {
     REVIEW_STATUS: REVIEW_STATUS,
     getProperty: getProperty,
     setProperty: setProperty,
+    getEnvironmentName: getEnvironmentName,
+    getSpreadsheetName: getSpreadsheetName,
+    getDriveRootFolderName: getDriveRootFolderName,
     getSpreadsheetId: getSpreadsheetId,
     getDriveRootFolderId: getDriveRootFolderId,
     getAuthPepper: getAuthPepper,

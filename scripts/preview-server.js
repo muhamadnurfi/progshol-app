@@ -38,8 +38,10 @@ const server = http.createServer((req, res) => {
     try {
       const html = renderGasTemplate(path.join(SRC_DIR, 'Frontend', 'Index.html'), {
         appName: 'Progshol',
-        appVersion: '0.1.0',
-        stage: 'Frontend Preview'
+        appVersion: '1.0.0',
+        stage: 'Frontend Preview',
+        envName: '',
+        envLabel: ''
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(html);

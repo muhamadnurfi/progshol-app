@@ -8,11 +8,13 @@
  * - Setiap keputusan menyimpan pemberi keputusan, waktu, jenis keputusan, dan catatan.
  */
 var ApprovalService = (function () {
-  var VALID_DECISIONS = [
-    Config.PROGRAM_STATUS.DISETUJUI,
-    Config.PROGRAM_STATUS.REVISI,
-    Config.PROGRAM_STATUS.DITOLAK
-  ];
+  function getValidDecisions() {
+    return [
+      Config.PROGRAM_STATUS.DISETUJUI,
+      Config.PROGRAM_STATUS.REVISI,
+      Config.PROGRAM_STATUS.DITOLAK
+    ];
+  }
 
   function buildUserNameMap() {
     var map = {};
@@ -109,7 +111,7 @@ var ApprovalService = (function () {
     if (!programId) {
       throw Response.createError(Response.CODES.VALIDATION_ERROR, 'ID program wajib diisi.');
     }
-    if (VALID_DECISIONS.indexOf(decision) === -1) {
+    if (getValidDecisions().indexOf(decision) === -1) {
       throw Response.createError(
         Response.CODES.VALIDATION_ERROR,
         'Keputusan tidak valid. Pilihan: Disetujui, Revisi, atau Ditolak.'

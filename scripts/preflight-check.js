@@ -27,9 +27,9 @@ function walkFiles(dir, out = []) {
   return out;
 }
 
-// 1. Cek .gitignore melindungi kredensial
+// 1. Cek .gitignore melindungi kredensial & binding environment
 const gitignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
-for (const secretPattern of ['.clasprc.json', '.clasp.json', 'node_modules/', '.env']) {
+for (const secretPattern of ['.clasprc.json', '.clasp.json', '.clasp.*.json', 'node_modules/', '.env']) {
   if (!gitignore.includes(secretPattern)) {
     fail(`.gitignore wajib mencantumkan "${secretPattern}".`);
   }
@@ -42,8 +42,27 @@ const tracked = execSync('git ls-files', { cwd: ROOT, encoding: 'utf8' })
   .filter(Boolean);
 
 for (const file of tracked) {
-  if (/(^|\/)(\.clasprc\.json|\.clasp\.json|\.env(\..*)?)$/.test(file)) {
+  if (/\.example$/i.test(file)) continue;
+  if (/(^|\/)(\.clasprc\.json|\.clasp(\.[^/]+)?\.json|\.env(\..*)?)$/.test(file)) {
     fail(`File sensitif "${file}" ter-track oleh Git! Hapus dari index Git sebelum push.`);
+  }
+}
+
+// 2b. Cek isolasi scriptId jika .clasp.dev.json dan .clasp.prod.json keduanya ada
+const devBindingPath = path.join(ROOT, '.clasp.dev.json');
+const prodBindingPath = path.join(ROOT, '.clasp.prod.json');
+if (fs.existsSync(devBindingPath) && fs.existsSync(prodBindingPath)) {
+  const devCfg = JSON.parse(fs.readFileSync(devBindingPath, 'utf8'));
+  const prodCfg = JSON.parse(fs.readFileSync(prodBindingPath, 'utf8'));
+  if (devCfg.scriptId && prodCfg.scriptId && devCfg.scriptId.trim() === prodCfg.scriptId.trim()) {
+    fail('scriptId pada .clasp.dev.json dan .clasp.prod.json sama! DEV dan PROD harus terpisah.');
+  }
+}
+
+// 2c. Cek modul Environment guard & DevTools tersedia
+for (const reqFile of ['src/Backend/Environment.gs', 'src/Database/DevTools.gs']) {
+  if (!fs.existsSync(path.join(ROOT, reqFile))) {
+    fail(`File pengaman environment wajib tidak ditemukan: ${reqFile}`);
   }
 }
 

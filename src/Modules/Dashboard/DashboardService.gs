@@ -8,15 +8,17 @@
  * - User Divisi: program divisi per status, revisi, sedang berjalan, jadwal mendatang, anggaran & progres divisi.
  */
 var DashboardService = (function () {
-  var ALL_STATUSES = [
-    Config.PROGRAM_STATUS.DRAFT,
-    Config.PROGRAM_STATUS.DIAJUKAN,
-    Config.PROGRAM_STATUS.REVISI,
-    Config.PROGRAM_STATUS.DITOLAK,
-    Config.PROGRAM_STATUS.DISETUJUI,
-    Config.PROGRAM_STATUS.BERLANGSUNG,
-    Config.PROGRAM_STATUS.SELESAI
-  ];
+  function getAllStatuses() {
+    return [
+      Config.PROGRAM_STATUS.DRAFT,
+      Config.PROGRAM_STATUS.DIAJUKAN,
+      Config.PROGRAM_STATUS.REVISI,
+      Config.PROGRAM_STATUS.DITOLAK,
+      Config.PROGRAM_STATUS.DISETUJUI,
+      Config.PROGRAM_STATUS.BERLANGSUNG,
+      Config.PROGRAM_STATUS.SELESAI
+    ];
+  }
 
   function todayYmd() {
     return Utilities.formatDate(new Date(), Config.TIMEZONE, 'yyyy-MM-dd');
@@ -52,8 +54,9 @@ var DashboardService = (function () {
     var today = todayYmd();
 
     var byStatus = {};
-    for (var s = 0; s < ALL_STATUSES.length; s++) {
-      byStatus[ALL_STATUSES[s]] = 0;
+    var allStatuses = getAllStatuses();
+    for (var s = 0; s < allStatuses.length; s++) {
+      byStatus[allStatuses[s]] = 0;
     }
 
     var totalProposed = 0;

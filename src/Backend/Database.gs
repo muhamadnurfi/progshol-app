@@ -28,6 +28,9 @@ var Database = (function () {
 
   function getSpreadsheet() {
     if (ssHandle) return ssHandle;
+    if (typeof Environment !== 'undefined' && Environment && typeof Environment.requireConfigured === 'function') {
+      Environment.requireConfigured();
+    }
     var id = Config.getSpreadsheetId();
     if (!id) {
       throw Response.createError(
@@ -35,7 +38,11 @@ var Database = (function () {
         'Database belum dikonfigurasi (SPREADSHEET_ID kosong). Jalankan setupProgsholDatabase() terlebih dahulu.'
       );
     }
-    ssHandle = SpreadsheetApp.openById(id);
+    var ss = SpreadsheetApp.openById(id);
+    if (typeof Environment !== 'undefined' && Environment && typeof Environment.verifySpreadsheet === 'function') {
+      Environment.verifySpreadsheet(ss);
+    }
+    ssHandle = ss;
     return ssHandle;
   }
 

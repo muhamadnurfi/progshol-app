@@ -13,9 +13,14 @@ const REQUIRED_FILES = [
   '.gitignore',
   '.claspignore',
   '.clasp.json.example',
+  '.clasp.dev.json.example',
+  '.clasp.prod.json.example',
+  'scripts/clasp-env.js',
+  'docs/ENVIRONMENTS.md',
   'src/appsscript.json',
   'src/Backend/Code.gs',
   'src/Backend/Config.gs',
+  'src/Backend/Environment.gs',
   'src/Backend/Auth.gs',
   'src/Backend/Authorization.gs',
   'src/Backend/Database.gs',
@@ -24,6 +29,7 @@ const REQUIRED_FILES = [
   'src/Database/Schema.gs',
   'src/Database/Setup.gs',
   'src/Database/Seed.gs',
+  'src/Database/DevTools.gs',
   'src/Modules/Dashboard/DashboardService.gs',
   'src/Modules/Programs/ProgramService.gs',
   'src/Modules/Programs/ProgramRepository.gs',
@@ -59,7 +65,7 @@ test('seluruh file wajib struktur PRD Bagian 9.3 tersedia', () => {
 });
 
 test('file JSON konfigurasi valid (package.json, appsscript.json, .clasp.json.example)', () => {
-  for (const rel of ['package.json', 'src/appsscript.json', '.clasp.json.example']) {
+  for (const rel of ['package.json', 'src/appsscript.json', '.clasp.json.example', '.clasp.dev.json.example', '.clasp.prod.json.example']) {
     const raw = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     const parsed = JSON.parse(raw);
     assert.equal(typeof parsed, 'object');
@@ -102,4 +108,30 @@ test('seluruh file .gs dapat dimuat bersama dalam satu global namespace tanpa er
   assert.equal(vm.runInContext("Utils.cleanString('  uji  ')", context), 'uji');
   assert.equal(vm.runInContext("Utils.toNumber('250000')", context), 250000);
   assert.equal(vm.runInContext("Utils.toBoolean('true')", context), true);
+});
+
+test('seluruh file .gs aman dimuat dalam urutan alfabetis maupun terbalik (anti GAS load-order crash)', () => {
+  const gsFiles = REQUIRED_FILES.filter((f) => f.endsWith('.gs'));
+  for (const order of [gsFiles.slice().sort(), gsFiles.slice().sort().reverse()]) {
+    const sandbox = {
+      Logger: { log: () => {} },
+      Session: { getScriptTimeZone: () => 'Asia/Jakarta' },
+      PropertiesService: {
+        getScriptProperties: () => ({
+          getProperty: () => null,
+          setProperty: () => {}
+        })
+      },
+      Utilities: {
+        getUuid: () => '12345678-1234-1234-1234-1234567890ab',
+        formatDate: () => '2026-12-18T14:40:00+07:00'
+      }
+    };
+    const ctx = vm.createContext(sandbox);
+    for (const rel of order) {
+      vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), ctx, { filename: rel });
+    }
+    const pingRes = vm.runInContext("apiDispatch('system.ping')", ctx);
+    assert.equal(pingRes.ok, true);
+  }
 });

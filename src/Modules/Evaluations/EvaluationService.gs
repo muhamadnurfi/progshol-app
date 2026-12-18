@@ -7,11 +7,13 @@
  * - Tidak memerlukan persetujuan berlapis; status langsung: Belum Dievaluasi, Dalam Proses, Selesai Dievaluasi.
  */
 var EvaluationService = (function () {
-  var VALID_EVAL_STATUSES = [
-    Config.EVALUATION_STATUS.BELUM,
-    Config.EVALUATION_STATUS.DALAM_PROSES,
-    Config.EVALUATION_STATUS.SELESAI
-  ];
+  function getValidEvalStatuses() {
+    return [
+      Config.EVALUATION_STATUS.BELUM,
+      Config.EVALUATION_STATUS.DALAM_PROSES,
+      Config.EVALUATION_STATUS.SELESAI
+    ];
+  }
 
   function buildUserNameMap() {
     var map = {};
@@ -154,7 +156,7 @@ var EvaluationService = (function () {
     if (!executionResult) {
       throw Response.createError(Response.CODES.VALIDATION_ERROR, 'Hasil pelaksanaan wajib diisi.');
     }
-    if (VALID_EVAL_STATUSES.indexOf(evalStatus) === -1) {
+    if (getValidEvalStatuses().indexOf(evalStatus) === -1) {
       throw Response.createError(
         Response.CODES.VALIDATION_ERROR,
         'Status evaluasi tidak valid. Pilihan: Belum Dievaluasi, Dalam Proses, atau Selesai Dievaluasi.'

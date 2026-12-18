@@ -8,15 +8,19 @@
  * - BR-06: Pengaju revisi tidak boleh menyetujui pengajuannya sendiri.
  */
 var BudgetRevisionService = (function () {
-  var REVISABLE_STATUSES = [
-    Config.PROGRAM_STATUS.DISETUJUI,
-    Config.PROGRAM_STATUS.BERLANGSUNG
-  ];
+  function getRevisableStatuses() {
+    return [
+      Config.PROGRAM_STATUS.DISETUJUI,
+      Config.PROGRAM_STATUS.BERLANGSUNG
+    ];
+  }
 
-  var VALID_DECISIONS = [
-    Config.REVISION_STATUS.DISETUJUI,
-    Config.REVISION_STATUS.DITOLAK
-  ];
+  function getValidDecisions() {
+    return [
+      Config.REVISION_STATUS.DISETUJUI,
+      Config.REVISION_STATUS.DITOLAK
+    ];
+  }
 
   function buildUserNameMap() {
     var map = {};
@@ -134,7 +138,7 @@ var BudgetRevisionService = (function () {
 
       Authorization.requireCanManageProgram(actor, program);
 
-      if (REVISABLE_STATUSES.indexOf(program.status) === -1) {
+      if (getRevisableStatuses().indexOf(program.status) === -1) {
         throw Response.createError(
           Response.CODES.CONFLICT,
           'Revisi anggaran hanya dapat diajukan untuk program berstatus Disetujui atau Berlangsung (status saat ini: "' + program.status + '").'
@@ -206,7 +210,7 @@ var BudgetRevisionService = (function () {
     if (!revisionId) {
       throw Response.createError(Response.CODES.VALIDATION_ERROR, 'ID revisi anggaran wajib diisi.');
     }
-    if (VALID_DECISIONS.indexOf(decision) === -1) {
+    if (getValidDecisions().indexOf(decision) === -1) {
       throw Response.createError(
         Response.CODES.VALIDATION_ERROR,
         'Keputusan revisi tidak valid. Pilihan: Disetujui atau Ditolak.'

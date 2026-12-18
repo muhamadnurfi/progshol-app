@@ -9,11 +9,18 @@
  */
 var Seed = (function () {
   function openDatabaseSpreadsheet() {
+    if (typeof Environment !== 'undefined' && Environment && typeof Environment.requireConfigured === 'function') {
+      Environment.requireConfigured();
+    }
     var id = Config.getSpreadsheetId();
     if (!id) {
       throw new Error('SPREADSHEET_ID belum dikonfigurasi. Jalankan setupProgsholDatabase() terlebih dahulu.');
     }
-    return SpreadsheetApp.openById(id);
+    var ss = SpreadsheetApp.openById(id);
+    if (typeof Environment !== 'undefined' && Environment && typeof Environment.verifySpreadsheet === 'function') {
+      Environment.verifySpreadsheet(ss);
+    }
+    return ss;
   }
 
   /**
@@ -410,6 +417,9 @@ var Seed = (function () {
    * @returns {Object}
    */
   function runDemo(options) {
+    if (typeof Environment !== 'undefined' && Environment && typeof Environment.requireDevelopment === 'function') {
+      Environment.requireDevelopment('Seed data demo (seedProgsholDemoData)');
+    }
     var opts = options || {};
     var ss = openDatabaseSpreadsheet();
     var now = Utils.nowIso();

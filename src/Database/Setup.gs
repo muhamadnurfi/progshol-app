@@ -12,7 +12,7 @@ var Setup = (function () {
   var HEADER_BG = '#123B36';
   var HEADER_FG = '#E4EEEA';
 
-  function getOrCreateSpreadsheet(existingSpreadsheetId) {
+  function getOrCreateSpreadsheet(existingSpreadsheetId, envName, allowCreate) {
     var targetId = Utils.cleanString(existingSpreadsheetId) || Config.getSpreadsheetId();
     var ss;
     var created = false;
@@ -20,8 +20,19 @@ var Setup = (function () {
     if (targetId) {
       ss = SpreadsheetApp.openById(targetId);
     } else {
-      ss = SpreadsheetApp.create(Config.SPREADSHEET_NAME);
+      if (envName === 'production' && !allowCreate) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'PROGSHOL_SPREADSHEET_ID kosong pada environment Production. Untuk membuat Spreadsheet Production baru pertama kali secara eksplisit, jalankan setupProgsholDatabase({ allowCreate: true }).'
+        );
+      }
+      var ssName = typeof Config.getSpreadsheetName === 'function' ? Config.getSpreadsheetName() : Config.SPREADSHEET_NAME;
+      ss = SpreadsheetApp.create(ssName);
       created = true;
+    }
+
+    if (envName && typeof Environment !== 'undefined' && Environment && typeof Environment.stampSpreadsheet === 'function') {
+      Environment.stampSpreadsheet(ss, envName);
     }
 
     Config.setProperty(Config.PROP_KEYS.SPREADSHEET_ID, ss.getId());
@@ -115,7 +126,8 @@ var Setup = (function () {
     if (targetId) {
       rootFolder = DriveApp.getFolderById(targetId);
     } else {
-      rootFolder = DriveApp.createFolder(Config.DRIVE_ROOT_FOLDER_NAME);
+      var folderName = typeof Config.getDriveRootFolderName === 'function' ? Config.getDriveRootFolderName() : Config.DRIVE_ROOT_FOLDER_NAME;
+      rootFolder = DriveApp.createFolder(folderName);
       rootCreated = true;
     }
 
@@ -141,19 +153,29 @@ var Setup = (function () {
 
   /**
    * Menjalankan setup database Google Sheets dan folder Google Drive secara menyeluruh.
-   * @param {Object=} options { spreadsheetId?: string, driveFolderId?: string, skipDrive?: boolean }
+   * Additive-only: hanya membuat sheet/kolom yang belum ada, tidak pernah menghapus/menimpa data.
+   * @param {Object=} options { spreadsheetId?: string, driveFolderId?: string, skipDrive?: boolean, allowCreate?: boolean }
    * @returns {Object}
    */
   function run(options) {
     var opts = options || {};
+    var envName = '';
+    if (typeof Environment !== 'undefined' && Environment && typeof Environment.requireConfigured === 'function') {
+      envName = Environment.requireConfigured();
+    }
     Config.ensureAuthPepper();
 
-    var ssRes = getOrCreateSpreadsheet(opts.spreadsheetId);
+    var ssRes = getOrCreateSpreadsheet(opts.spreadsheetId, envName, Boolean(opts.allowCreate));
     var sheetSummary = ensureSheets(ssRes.spreadsheet);
     var driveSummary = opts.skipDrive ? null : ensureDriveStorage(opts.driveFolderId);
 
+    if (typeof Database !== 'undefined' && Database && typeof Database.resetConnection === 'function') {
+      Database.resetConnection();
+    }
+
     var summary = {
       app: Config.APP_NAME,
+      environment: envName || 'unconfigured',
       stage: Config.CURRENT_STAGE,
       spreadsheetId: ssRes.spreadsheet.getId(),
       spreadsheetUrl: typeof ssRes.spreadsheet.getUrl === 'function' ? ssRes.spreadsheet.getUrl() : '',
@@ -181,6 +203,21 @@ var Setup = (function () {
  */
 function setupProgsholDatabase(options) {
   return Setup.run(options);
+}
+
+/**
+ * Shortcut Apps Script Editor (tanpa parameter) untuk inisialisasi PERTAMA KALI database Production.
+ * Hanya berjalan jika environment sudah di-set "production". Jika Spreadsheet Production sudah ada,
+ * tidak akan membuat ulang maupun menghapus data (tetap additive-only).
+ */
+function setupProgsholProdInitialDatabase() {
+  if (typeof Environment !== 'undefined' && Environment && !Environment.isProduction()) {
+    throw Response.createError(
+      Response.CODES.FORBIDDEN,
+      'setupProgsholProdInitialDatabase() hanya boleh dijalankan pada project Production (jalankan initProgsholProdEnvironment terlebih dahulu).'
+    );
+  }
+  return Setup.run({ allowCreate: true });
 }
 
 /**
