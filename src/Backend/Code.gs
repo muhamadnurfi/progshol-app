@@ -1,9 +1,45 @@
 /**
- * WorkPlan - Google Apps Script Entry Points
+ * Progshol - Google Apps Script Entry Points & Central API Router (Stage 3)
  *
- * File ini menyediakan entry point Web App (doGet), template include helper,
- * health-check (ping), dan dispatcher terpusat untuk panggilan google.script.run.
+ * File ini menyediakan:
+ * - doGet(e) untuk menyajikan Web App HTML
+ * - include(filename) untuk partial template HTML
+ * - ApiRouter untuk registrasi route publik & terproteksi secara modular
+ * - apiDispatch(action, payload, token) dengan pemetaan error terstruktur
  */
+
+var ApiRouter = (function () {
+  var routes = {};
+
+  /**
+   * Mendaftarkan endpoint baru ke router terpusat.
+   * @param {string} action
+   * @param {Object} def { isPublic?: boolean, handler: Function }
+   */
+  function register(action, def) {
+    if (!action || !def || typeof def.handler !== 'function') {
+      throw new Error('Definisi route tidak valid untuk action: ' + action);
+    }
+    routes[action] = {
+      isPublic: Boolean(def.isPublic),
+      handler: def.handler
+    };
+  }
+
+  function get(action) {
+    return routes[action] || null;
+  }
+
+  function listActions() {
+    return Object.keys(routes);
+  }
+
+  return {
+    register: register,
+    get: get,
+    listActions: listActions
+  };
+})();
 
 /**
  * Entry point Web App HTTP GET.
@@ -33,7 +69,7 @@ function include(filename) {
 }
 
 /**
- * Health check sederhana untuk memastikan konektivitas frontend -> Apps Script backend.
+ * Health check ringan konektivitas frontend -> Apps Script backend.
  * @returns {Object}
  */
 function ping() {
@@ -47,8 +83,59 @@ function ping() {
 }
 
 /**
+ * Pemeriksaan kesiapan database Google Sheets & konfigurasi dasar.
+ * @returns {Object}
+ */
+function checkSystemHealth() {
+  var spreadsheetId = Config.getSpreadsheetId();
+  var driveFolderId = Config.getDriveRootFolderId();
+  var dbConnected = false;
+  var existingSheets = 0;
+
+  if (spreadsheetId) {
+    try {
+      var ss = Database.getSpreadsheet();
+      var expected = Schema.getAllTableNames();
+      for (var i = 0; i < expected.length; i++) {
+        if (ss.getSheetByName(expected[i])) existingSheets++;
+      }
+      dbConnected = existingSheets === expected.length;
+    } catch (e) {
+      dbConnected = false;
+    }
+  }
+
+  return {
+    app: Config.APP_NAME,
+    version: Config.APP_VERSION,
+    stage: Config.CURRENT_STAGE,
+    serverTime: Utils.nowIso(),
+    databaseConfigured: Boolean(spreadsheetId),
+    databaseReady: dbConnected,
+    verifiedSheets: existingSheets,
+    expectedSheets: Schema.getAllTableNames().length,
+    driveConfigured: Boolean(driveFolderId)
+  };
+}
+
+// Registrasi route sistem bawaan
+ApiRouter.register('system.ping', {
+  isPublic: true,
+  handler: function () {
+    return ping().data;
+  }
+});
+
+ApiRouter.register('system.health', {
+  isPublic: true,
+  handler: function () {
+    return checkSystemHealth();
+  }
+});
+
+/**
  * Dispatcher API terpusat untuk seluruh panggilan dari frontend via google.script.run.
- * Validasi autentikasi dan otorisasi dilakukan di sisi backend (BR-19).
+ * Validasi autentikasi & otorisasi dijalankan di sisi backend (BR-19).
  *
  * @param {string} action Nama aksi (misal: "auth.login", "programs.list")
  * @param {Object=} payload Data permintaan
@@ -58,18 +145,34 @@ function ping() {
 function apiDispatch(action, payload, token) {
   try {
     if (!action || typeof action !== 'string') {
-      return Response.fail('VALIDATION_ERROR', 'Action tidak valid.');
+      return Response.fail(Response.CODES.VALIDATION_ERROR, 'Action tidak valid.');
     }
 
-    // Route publik & terproteksi akan didaftarkan bertahap pada Stage 3 - Stage 13.
-    switch (action) {
-      case 'system.ping':
-        return ping();
-      default:
-        return Response.fail('NOT_IMPLEMENTED', 'Endpoint "' + action + '" belum diimplementasikan.');
+    var route = ApiRouter.get(action);
+    if (!route) {
+      return Response.fail(Response.CODES.NOT_IMPLEMENTED, 'Endpoint "' + action + '" belum diimplementasikan.');
     }
+
+    var sessionUser = null;
+    if (!route.isPublic) {
+      sessionUser = Auth.verifySession(token);
+      if (!sessionUser) {
+        return Response.fail(Response.CODES.UNAUTHORIZED, 'Sesi tidak valid atau telah berakhir. Silakan login kembali.');
+      }
+    }
+
+    var result = route.handler(payload || {}, {
+      user: sessionUser,
+      token: token || '',
+      action: action
+    });
+
+    return Response.ok(result);
   } catch (err) {
-    Logger.log('[apiDispatch ERROR] action=' + action + ' err=' + (err && err.stack ? err.stack : err));
-    return Response.fail('INTERNAL_ERROR', err && err.message ? err.message : 'Terjadi kesalahan pada server.');
+    var code = (err && err.code) || Response.CODES.INTERNAL_ERROR;
+    var message = (err && err.message) || 'Terjadi kesalahan pada server.';
+    var details = (err && err.details) || null;
+    Logger.log('[apiDispatch ERROR] action=' + action + ' code=' + code + ' msg=' + message);
+    return Response.fail(code, message, details);
   }
 }
