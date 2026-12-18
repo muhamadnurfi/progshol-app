@@ -83,8 +83,8 @@ npm run clasp:open
 | Stage 8 | Budget management dan budget revision | Selesai |
 | Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Selesai |
 | Stage 10 | Monitoring program | Selesai |
-| Stage 11 | Evaluation | Berikutnya |
-| Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Menunggu |
+| Stage 11 | Evaluation | Selesai |
+| Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Berikutnya |
 | Stage 13 | Audit log | Menunggu |
 | Stage 14 | Pengujian integrasi dan keamanan | Menunggu |
 | Stage 15 | Deployment dan evaluasi penggunaan | Menunggu |
