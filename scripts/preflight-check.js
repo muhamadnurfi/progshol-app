@@ -59,8 +59,12 @@ if (!manifest.webapp || manifest.webapp.executeAs !== 'USER_DEPLOYING' || manife
   fail('Konfigurasi webapp pada appsscript.json harus USER_DEPLOYING & ANYONE_ANONYMOUS.');
 }
 const scopes = manifest.oauthScopes || [];
-if (!scopes.includes('https://www.googleapis.com/auth/spreadsheets') || !scopes.includes('https://www.googleapis.com/auth/drive')) {
-  fail('oauthScopes harus mencakup spreadsheets dan drive.');
+if (
+  !scopes.includes('https://www.googleapis.com/auth/spreadsheets') ||
+  !scopes.includes('https://www.googleapis.com/auth/drive') ||
+  !scopes.includes('https://www.googleapis.com/auth/userinfo.email')
+) {
+  fail('oauthScopes harus mencakup spreadsheets, drive, dan userinfo.email.');
 }
 
 // 4. Cek seluruh file di src/
