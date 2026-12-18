@@ -82,8 +82,8 @@ npm run clasp:open
 | Stage 7 | Approval workflow (Keimaman) | Selesai |
 | Stage 8 | Budget management dan budget revision | Selesai |
 | Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Selesai |
-| Stage 10 | Monitoring program | Berikutnya |
-| Stage 11 | Evaluation | Menunggu |
+| Stage 10 | Monitoring program | Selesai |
+| Stage 11 | Evaluation | Berikutnya |
 | Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Menunggu |
 | Stage 13 | Audit log | Menunggu |
 | Stage 14 | Pengujian integrasi dan keamanan | Menunggu |
