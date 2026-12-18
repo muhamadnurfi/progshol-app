@@ -92,7 +92,7 @@ test('seluruh file .gs dapat dimuat bersama dalam satu global namespace tanpa er
   // Verifikasi modul utama & health check
   const pingRes = vm.runInContext("apiDispatch('system.ping')", context);
   assert.equal(pingRes.ok, true);
-  assert.equal(pingRes.data.app, 'WorkPlan');
+  assert.equal(pingRes.data.app, 'Progshol');
 
   // Verifikasi Schema memiliki 19 entitas sesuai PRD Bagian 10
   const sheetCount = vm.runInContext('Object.keys(Schema.SHEETS).length', context);

@@ -18,7 +18,7 @@ function doGet(e) {
 
   return template
     .evaluate()
-    .setTitle(Config.APP_NAME + ' — Sistem Manajemen Program Kerja Tahunan')
+    .setTitle(Config.APP_NAME + ' — Sistem Manajemen Program Amal Solih Tahunan')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

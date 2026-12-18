@@ -45,7 +45,7 @@
             : '') +
         '</div>' +
         '<div class="wp-grid-kpi">' +
-          '<div class="wp-kpi-card wp-kpi-accent-blue"><div class="wp-kpi-label">Total Diajukan</div><div class="wp-kpi-value">' + ui.formatRupiah(totalProposed) + '</div><div class="wp-kpi-sub">' + scoped.length + ' program kerja</div></div>' +
+          '<div class="wp-kpi-card wp-kpi-accent-blue"><div class="wp-kpi-label">Total Diajukan</div><div class="wp-kpi-value">' + ui.formatRupiah(totalProposed) + '</div><div class="wp-kpi-sub">' + scoped.length + ' program amal solih</div></div>' +
           '<div class="wp-kpi-card wp-kpi-accent-teal"><div class="wp-kpi-label">Total Disetujui</div><div class="wp-kpi-value">' + ui.formatRupiah(totalApproved) + '</div><div class="wp-kpi-sub">' + approvedPrograms.length + ' program disetujui Keimaman</div></div>' +
           '<div class="wp-kpi-card wp-kpi-accent-green"><div class="wp-kpi-label">Total Realisasi</div><div class="wp-kpi-value">' + ui.formatRupiah(totalRealized) + '</div><div class="wp-kpi-sub">' + Math.round(totalApproved ? (totalRealized / totalApproved) * 100 : 0) + '% terserap</div></div>' +
           '<div class="wp-kpi-card wp-kpi-accent-amber"><div class="wp-kpi-label">Sisa Anggaran</div><div class="wp-kpi-value">' + ui.formatRupiah(remaining) + '</div><div class="wp-kpi-sub">Dihitung otomatis</div></div>' +
@@ -230,7 +230,7 @@
       ui.openModal({
         title: 'Catat Realisasi Pengeluaran',
         bodyHtml:
-          '<div class="wp-form-group"><label class="wp-label">Program Kerja <span class="req">*</span></label>' +
+          '<div class="wp-form-group"><label class="wp-label">Program Amal Solih <span class="req">*</span></label>' +
             '<select class="wp-select" id="trx-prog">' +
               approvedPrograms.map(function (p) {
                 return '<option value="' + p.id + '">' + ui.escapeHtml(p.id + ' — ' + p.name) + '</option>';

@@ -48,7 +48,7 @@
         return [
           { section: 'Utama' },
           { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-          { id: 'programs', label: 'Program Kerja', icon: 'programs' },
+          { id: 'programs', label: 'Program Amal Solih', icon: 'programs' },
           { id: 'budgets', label: 'Anggaran', icon: 'budgets' },
           { id: 'reports', label: 'Laporan', icon: 'reports' },
           { section: 'Administrasi Sistem' },
@@ -89,7 +89,7 @@
       return [
         { section: 'Program Divisi' },
         { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-        { id: 'programs', label: 'Program Kerja Saya', icon: 'programs' },
+        { id: 'programs', label: 'Program Amal Solih Saya', icon: 'programs' },
         { id: 'program-submission', label: 'Pengajuan Program', icon: 'approvals' },
         { id: 'monitoring', label: 'Monitoring Program', icon: 'monitoring' },
         { id: 'evaluations', label: 'Evaluasi Program', icon: 'evaluations' }
@@ -152,7 +152,7 @@
 
       // Update user footer
       var initials = state.user.name.split(' ').slice(0, 2).map(function (s) { return s[0] || ''; }).join('').toUpperCase();
-      document.getElementById('user-avatar').textContent = initials || 'WP';
+      document.getElementById('user-avatar').textContent = initials || 'PS';
       document.getElementById('user-name').textContent = state.user.name;
       var divLabel = state.user.divisionId ? ' · ' + window.WorkPlan.mockStore.getDivisionName(state.user.divisionId) : '';
       document.getElementById('user-role').textContent = state.user.roleLabel + divLabel;

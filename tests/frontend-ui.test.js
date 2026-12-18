@@ -8,7 +8,7 @@ const INDEX_PATH = path.resolve(__dirname, '..', 'src', 'Frontend', 'Index.html'
 
 test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   const html = renderGasTemplate(INDEX_PATH, {
-    appName: 'WorkPlan',
+    appName: 'Progshol',
     appVersion: '0.1.0',
     stage: 'Frontend Preview'
   });
@@ -16,13 +16,20 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   assert.equal(html.includes('<?'), false, 'Masih ada tag pembuka GAS template yang belum ter-expand');
   assert.equal(html.includes('?>'), false, 'Masih ada tag penutup GAS template yang belum ter-expand');
   assert.equal(html.includes('Missing include:'), false, 'Ada file include yang tidak ditemukan');
-  assert.equal(html.includes('Masuk ke WorkPlan'), true);
+  assert.equal(html.includes('Masuk ke Progshol'), true);
+  assert.equal(html.includes('Lexend+Deca'), true);
+  assert.equal(html.includes('#F4EEFF'), true);
+  assert.equal(html.includes('#DCD6F7'), true);
+  assert.equal(html.includes('#A6B1E1'), true);
+  assert.equal(html.includes('#424874'), true);
+  assert.equal(html.includes('Program Amal Solih'), true);
+  assert.equal(/program kerja/i.test(html), false, 'Masih ada teks "Program Kerja" yang belum diubah');
   assert.equal(html.includes('id="view-app"'), true);
 });
 
 test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua modul halaman', () => {
   const html = renderGasTemplate(INDEX_PATH, {
-    appName: 'WorkPlan',
+    appName: 'Progshol',
     appVersion: '0.1.0',
     stage: 'Frontend Preview'
   });

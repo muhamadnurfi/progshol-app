@@ -2,7 +2,7 @@
  * WorkPlan - Konfigurasi Aplikasi & Konstanta Global
  */
 var Config = (function () {
-  var APP_NAME = 'WorkPlan';
+  var APP_NAME = 'Progshol';
   var APP_VERSION = '0.1.0';
   var CURRENT_STAGE = 'Stage 1 — Project Setup';
   var TIMEZONE = 'Asia/Jakarta';

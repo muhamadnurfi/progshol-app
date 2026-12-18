@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <base target="_top" />
-  <title><?= appName ?> — Sistem Manajemen Program Kerja Tahunan</title>
+  <title><?= appName ?> — Sistem Manajemen Program Amal Solih Tahunan</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <?!= include('Frontend/Styles'); ?>
 </head>
@@ -15,14 +15,14 @@
   <section id="view-login" class="wp-auth-wrapper">
     <div class="wp-auth-hero">
       <div class="wp-brand-mark">
-        <span class="wp-brand-icon">W</span>
+        <span class="wp-brand-icon">P</span>
         <span><?= appName ?></span>
       </div>
 
       <div class="wp-auth-hero-copy">
-        <h1>Kelola Program Kerja Tahunan Secara Terpusat & Transparan</h1>
+        <h1>Kelola Program Amal Solih Tahunan Secara Terpusat & Transparan</h1>
         <p>
-          Satu sistem terintegrasi untuk pengajuan program tiap divisi, persetujuan Keimaman,
+          Satu sistem terintegrasi untuk pengajuan program amal solih tiap divisi, persetujuan Keimaman,
           pemeriksaan dan realisasi anggaran Keuangan, hingga monitoring serta evaluasi program.
         </p>
         <div class="wp-auth-pillars">
@@ -52,13 +52,13 @@
 
     <div class="wp-auth-panel">
       <div class="wp-auth-card">
-        <h2>Masuk ke WorkPlan</h2>
+        <h2>Masuk ke Progshol</h2>
         <p class="wp-muted-text">Gunakan email dan password akun organisasi Anda.</p>
 
         <form id="wp-login-form">
           <div class="wp-form-group">
             <label class="wp-label" for="login-email">Email</label>
-            <input type="email" id="login-email" class="wp-input" required placeholder="nama@workplan.org" value="admin@workplan.org" />
+            <input type="email" id="login-email" class="wp-input" required placeholder="nama@progshol.org" value="admin@progshol.org" />
           </div>
           <div class="wp-form-group">
             <label class="wp-label" for="login-password">Password</label>
@@ -70,27 +70,27 @@
         <div class="wp-demo-accounts">
           <div class="wp-demo-accounts-title">Akses Cepat Preview per Role (Mock Data)</div>
           <div class="wp-demo-grid">
-            <button type="button" class="wp-demo-btn" data-demo-email="admin@workplan.org">
+            <button type="button" class="wp-demo-btn" data-demo-email="admin@progshol.org">
               <strong>Admin</strong>
               <span>Ahmad Fauzi</span>
             </button>
-            <button type="button" class="wp-demo-btn" data-demo-email="keimaman@workplan.org">
+            <button type="button" class="wp-demo-btn" data-demo-email="keimaman@progshol.org">
               <strong>Keimaman 1</strong>
               <span>Ust. Abdullah Hakim</span>
             </button>
-            <button type="button" class="wp-demo-btn" data-demo-email="keimaman2@workplan.org">
+            <button type="button" class="wp-demo-btn" data-demo-email="keimaman2@progshol.org">
               <strong>Keimaman 2 (BR-06)</strong>
               <span>H. Rahmat Hidayat</span>
             </button>
-            <button type="button" class="wp-demo-btn" data-demo-email="keuangan@workplan.org">
+            <button type="button" class="wp-demo-btn" data-demo-email="keuangan@progshol.org">
               <strong>Keuangan</strong>
               <span>Siti Aminah</span>
             </button>
-            <button type="button" class="wp-demo-btn" data-demo-email="penerobos@workplan.org">
+            <button type="button" class="wp-demo-btn" data-demo-email="penerobos@progshol.org">
               <strong>Divisi Penerobos</strong>
               <span>Budi Santoso</span>
             </button>
-            <button type="button" class="wp-demo-btn" data-demo-email="mudamudi@workplan.org">
+            <button type="button" class="wp-demo-btn" data-demo-email="mudamudi@progshol.org">
               <strong>Muda-mudi / PPG</strong>
               <span>Rizky Pratama</span>
             </button>
@@ -107,10 +107,10 @@
     <aside id="wp-sidebar" class="wp-sidebar">
       <div class="wp-sidebar-header">
         <div class="wp-sidebar-brand">
-          <span class="wp-brand-icon">W</span>
+          <span class="wp-brand-icon">P</span>
           <span><?= appName ?></span>
         </div>
-        <span style="font-size:11px;color:#94a3b8;">v<?= appVersion ?></span>
+        <span style="font-size:11px;color:#DCD6F7;">v<?= appVersion ?></span>
       </div>
 
       <nav id="wp-sidebar-nav" class="wp-sidebar-nav" aria-label="Navigasi Utama"></nav>
@@ -124,9 +124,9 @@
           </div>
         </div>
         <div style="margin-bottom:8px;">
-          <select id="demo-role-switcher" class="wp-select wp-select-sm" style="width:100%;background:#1e293b;color:#f8fafc;border-color:#334155;" title="Ganti akun demo untuk uji tampilan per role"></select>
+          <select id="demo-role-switcher" class="wp-select wp-select-sm" style="width:100%;background:#34395f;color:#F4EEFF;border-color:#A6B1E1;" title="Ganti akun demo untuk uji tampilan per role"></select>
         </div>
-        <button id="btn-logout" type="button" class="wp-btn wp-btn-secondary wp-btn-sm wp-btn-block" style="background:rgba(255,255,255,0.08);color:#e2e8f0;border-color:rgba(255,255,255,0.14);">
+        <button id="btn-logout" type="button" class="wp-btn wp-btn-secondary wp-btn-sm wp-btn-block" style="background:rgba(244,238,255,0.12);color:#F4EEFF;border-color:rgba(220,214,247,0.28);">
           Keluar (Logout)
         </button>
       </div>

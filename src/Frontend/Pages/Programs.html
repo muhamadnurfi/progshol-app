@@ -1,4 +1,4 @@
-<!-- WorkPlan - Halaman Manajemen Program Kerja (PRD 4.3) -->
+<!-- Progshol - Halaman Manajemen Program Amal Solih (PRD 4.3) -->
 <script>
   window.WorkPlan = window.WorkPlan || {};
   window.WorkPlan.pages = window.WorkPlan.pages || {};
@@ -43,8 +43,8 @@
       });
 
       var showDivFilter = user.role !== 'USER_DIVISI';
-      var titleText = user.role === 'USER_DIVISI' ? 'Program Kerja Saya' : 'Daftar Program Kerja';
-      if (ctx.route === 'program-submission') titleText = 'Pengajuan Program Kerja';
+      var titleText = user.role === 'USER_DIVISI' ? 'Program Amal Solih Saya' : 'Daftar Program Amal Solih';
+      if (ctx.route === 'program-submission') titleText = 'Pengajuan Program Amal Solih';
 
       var html =
         '<div class="wp-section-header">' +
@@ -53,7 +53,7 @@
             '<p class="wp-section-desc">Kelola rencana kegiatan, PIC, divisi pendukung, dan rincian anggaran per kebutuhan (' + ui.escapeHtml(ctx.workYearName) + ').</p>' +
           '</div>' +
           (canCreate(user)
-            ? '<button class="wp-btn wp-btn-primary" id="btn-create-program">+ Buat Program Kerja</button>'
+            ? '<button class="wp-btn wp-btn-primary" id="btn-create-program">+ Buat Program Amal Solih</button>'
             : '') +
         '</div>' +
         '<div class="wp-toolbar">' +
@@ -79,7 +79,7 @@
         '<div class="wp-card"><div class="wp-card-body" style="padding:0;">';
 
       if (!filtered.length) {
-        html += '<div class="wp-empty"><strong>Tidak ada program ditemukan</strong>Ubah kata kunci filter atau buat program kerja baru.</div>';
+        html += '<div class="wp-empty"><strong>Tidak ada program ditemukan</strong>Ubah kata kunci filter atau buat program amal solih baru.</div>';
       } else {
         html +=
           '<div class="wp-table-wrap"><table class="wp-table">' +
@@ -286,7 +286,7 @@
       var bodyHtml =
         '<form id="wp-program-form">' +
           '<div class="wp-form-group">' +
-            '<label class="wp-label">Nama Program Kerja <span class="req">*</span></label>' +
+            '<label class="wp-label">Nama Program Amal Solih <span class="req">*</span></label>' +
             '<input class="wp-input" id="f-name" required value="' + ui.escapeHtml(existing ? existing.name : '') + '" placeholder="Contoh: Pengajian Akbar Triwulan II" />' +
           '</div>' +
           '<div class="wp-form-row">' +
@@ -341,7 +341,7 @@
         '<button type="button" class="wp-btn wp-btn-primary" id="btn-save-submit">Simpan & Ajukan</button>';
 
       ui.openModal({
-        title: existing ? 'Ubah Program Kerja — ' + existing.id : 'Buat Program Kerja Baru',
+        title: existing ? 'Ubah Program Amal Solih — ' + existing.id : 'Buat Program Amal Solih Baru',
         bodyHtml: bodyHtml,
         footerHtml: footerHtml,
         large: true,
@@ -462,7 +462,7 @@
               Object.assign(existing, payload);
               existing.status = targetStatus;
               store.addAudit(user, targetStatus === 'Diajukan' ? 'PROGRAM_RESUBMIT' : 'PROGRAM_UPDATE', existing.id, oldStatus, targetStatus);
-              ui.toast('Program kerja berhasil diperbarui.', 'success');
+              ui.toast('Program amal solih berhasil diperbarui.', 'success');
             } else {
               var newId = 'PRG-' + currentCtx.workYearNumber + '-' + String(store.data.programs.length + 1).padStart(3, '0');
               store.data.programs.unshift(Object.assign({

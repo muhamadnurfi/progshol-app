@@ -37,7 +37,7 @@ const server = http.createServer((req, res) => {
   if (req.url === '/' || req.url.startsWith('/?')) {
     try {
       const html = renderGasTemplate(path.join(SRC_DIR, 'Frontend', 'Index.html'), {
-        appName: 'WorkPlan',
+        appName: 'Progshol',
         appVersion: '0.1.0',
         stage: 'Frontend Preview'
       });
@@ -56,7 +56,7 @@ const server = http.createServer((req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`WorkPlan Frontend Preview berjalan di http://127.0.0.1:${PORT}`);
+    console.log(`Progshol Frontend Preview berjalan di http://127.0.0.1:${PORT}`);
   });
 }
 

@@ -53,14 +53,14 @@
         '<div class="wp-section-header">' +
           '<div>' +
             '<h2 class="wp-section-title">Dashboard ' + ui.escapeHtml(user.roleLabel) + '</h2>' +
-            '<p class="wp-section-desc">Ringkasan program kerja, status persetujuan, dan realisasi anggaran untuk ' +
+            '<p class="wp-section-desc">Ringkasan program amal solih, status persetujuan, dan realisasi anggaran untuk ' +
               ui.escapeHtml(ctx.workYearName) +
               (user.role === 'USER_DIVISI' ? ' — Divisi ' + ui.escapeHtml(store.getDivisionName(user.divisionId)) : '') +
             '.</p>' +
           '</div>' +
           '<div class="wp-btn-group">' +
             (user.role === 'USER_DIVISI' || user.role === 'KEIMAMAN' || user.role === 'ADMIN'
-              ? '<button class="wp-btn wp-btn-primary" data-action="quick-new-program">+ Buat Program Kerja</button>'
+              ? '<button class="wp-btn wp-btn-primary" data-action="quick-new-program">+ Buat Program Amal Solih</button>'
               : '') +
             (user.role === 'KEIMAMAN'
               ? '<button class="wp-btn wp-btn-secondary" data-nav="approvals">Tinjau Pengajuan (' + byStatus['Diajukan'] + ')</button>'
@@ -75,7 +75,7 @@
       if (user.role === 'ADMIN') {
         html +=
           '<div class="wp-grid-kpi">' +
-            kpiCard('Total Program Kerja', programs.length, 'Berjalan: ' + byStatus['Berlangsung'] + ' · Selesai: ' + byStatus['Selesai'], 'teal') +
+            kpiCard('Total Program Amal Solih', programs.length, 'Berjalan: ' + byStatus['Berlangsung'] + ' · Selesai: ' + byStatus['Selesai'], 'teal') +
             kpiCard('Anggaran Diajukan', ui.formatRupiah(totalProposed), 'Menunggu persetujuan: ' + byStatus['Diajukan'] + ' program', 'blue') +
             kpiCard('Anggaran Disetujui', ui.formatRupiah(totalApproved), 'Disetujui / Berjalan / Selesai', 'green') +
             kpiCard('Total Realisasi', ui.formatRupiah(totalRealized), 'Sisa anggaran: ' + ui.formatRupiah(remainingBudget), 'amber') +
@@ -91,7 +91,7 @@
       } else if (user.role === 'KEUANGAN') {
         html +=
           '<div class="wp-grid-kpi">' +
-            kpiCard('Total Anggaran Diajukan', ui.formatRupiah(totalProposed), programs.length + ' program kerja tahun ini', 'blue') +
+            kpiCard('Total Anggaran Diajukan', ui.formatRupiah(totalProposed), programs.length + ' program amal solih tahun ini', 'blue') +
             kpiCard('Total Anggaran Disetujui', ui.formatRupiah(totalApproved), 'Siap & sedang direalisasikan', 'teal') +
             kpiCard('Realisasi Pengeluaran', ui.formatRupiah(totalRealized), Math.round(totalApproved ? (totalRealized / totalApproved) * 100 : 0) + '% dari anggaran disetujui', 'green') +
             kpiCard('Sisa Anggaran', ui.formatRupiah(remainingBudget), pendingBudgetReviews.length + ' program perlu pemeriksaan', 'amber') +
@@ -129,7 +129,7 @@
             '<div class="wp-card-body"><div class="wp-chart-box"><canvas id="chart-division-budget"></canvas></div></div>' +
           '</div>' +
           '<div class="wp-card">' +
-            '<div class="wp-card-header"><h3 class="wp-card-title">Distribusi Status Program Kerja</h3></div>' +
+            '<div class="wp-card-header"><h3 class="wp-card-title">Distribusi Status Program Amal Solih</h3></div>' +
             '<div class="wp-card-body"><div class="wp-chart-box"><canvas id="chart-status-dist"></canvas></div></div>' +
           '</div>' +
         '</div>';
@@ -222,7 +222,7 @@
                       '<td class="text-right font-bold">' + ui.formatRupiah(p.approvedBudgetTotal || store.calcBudgetTotal(p.budgets)) + '</td></tr>';
                   }).join('') +
                   '</tbody></table></div>'
-                : '<div class="wp-empty"><strong>Belum ada jadwal aktif</strong>Buat atau ajukan program kerja baru untuk divisi Anda.</div>') +
+                : '<div class="wp-empty"><strong>Belum ada jadwal aktif</strong>Buat atau ajukan program amal solih baru untuk divisi Anda.</div>') +
             '</div>' +
           '</div>';
       }
@@ -326,6 +326,8 @@
 
     function renderCharts(allPrograms, scopedPrograms, byStatus, store) {
       if (typeof Chart === 'undefined') return;
+      Chart.defaults.font.family = "'Lexend Deca', sans-serif";
+      Chart.defaults.color = '#424874';
 
       var ctx1 = document.getElementById('chart-division-budget');
       if (ctx1) {
@@ -346,15 +348,18 @@
           data: {
             labels: divLabels,
             datasets: [
-              { label: 'Disetujui (Juta Rp)', data: approvedData, backgroundColor: '#0f766e', borderRadius: 6 },
-              { label: 'Realisasi (Juta Rp)', data: realizedData, backgroundColor: '#38bdf8', borderRadius: 6 }
+              { label: 'Disetujui (Juta Rp)', data: approvedData, backgroundColor: '#424874', borderRadius: 6 },
+              { label: 'Realisasi (Juta Rp)', data: realizedData, backgroundColor: '#A6B1E1', borderRadius: 6 }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
             plugins: { legend: { position: 'bottom' } },
-            scales: { y: { beginAtZero: true } }
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#F4EEFF' } },
+              x: { grid: { display: false } }
+            }
           }
         }));
       }
@@ -369,7 +374,7 @@
             labels: labels,
             datasets: [{
               data: values,
-              backgroundColor: ['#94a3b8', '#0284c7', '#f59e0b', '#ef4444', '#0f766e', '#7c3aed', '#16a34a'],
+              backgroundColor: ['#DCD6F7', '#A6B1E1', '#f59e0b', '#ef4444', '#424874', '#6c72b8', '#16a34a'],
               borderWidth: 2,
               borderColor: '#ffffff'
             }]
