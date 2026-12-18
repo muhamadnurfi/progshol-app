@@ -471,3 +471,42 @@ test('Uji Keamanan: anti role-spoofing, token palsu, dan proteksi append-only au
     (err) => err.code === 'FORBIDDEN'
   );
 });
+
+test('Regresi GAS Date Serialization: objek Date dari Google Sheets dinormalisasi ke string agar google.script.run tidak mengembalikan null', () => {
+  const { ctx } = createFullSystemEnv();
+  vm.runInContext('setupProgsholDatabase({ skipDrive: true })', ctx);
+  const seed = vm.runInContext('seedProgsholData({ year: 2026 })', ctx);
+
+  // Simulasikan Google Sheets mengubah kolom tanggal/timestamp menjadi instance Date saat dibaca
+  const normalized = vm.runInContext(`
+    var row = Schema.toRowArray('programs', {
+      id: 'PRG-DATE-1',
+      work_year_id: 'WY-2026',
+      division_id: 'DIV-PPG',
+      name: 'Uji Tanggal Sheets',
+      start_date: new Date('2026-05-10T00:00:00Z'),
+      end_date: new Date('2026-05-20T00:00:00Z'),
+      pic_name: 'PIC',
+      status: 'Draft',
+      created_by: 'USR-1',
+      created_at: new Date('2026-05-01T08:00:00Z')
+    });
+    Schema.fromRowArray('programs', row);
+  `, ctx);
+
+  assert.equal(typeof normalized.start_date, 'string');
+  assert.equal(normalized.start_date, '2026-05-10');
+  assert.equal(typeof normalized.end_date, 'string');
+  assert.equal(normalized.end_date, '2026-05-20');
+  assert.equal(typeof normalized.created_at, 'string');
+
+  // Login + app.bootstrap harus bersih tanpa instance Date di response
+  const login = vm.runInContext(
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' })`,
+    ctx
+  );
+  assert.equal(login.ok, true);
+  const boot = vm.runInContext(`apiDispatch('app.bootstrap', {}, '${login.data.token}')`, ctx);
+  assert.equal(boot.ok, true);
+  assert.equal(typeof boot.data.workYears[0].start_date, 'string');
+});

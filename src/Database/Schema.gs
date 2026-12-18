@@ -419,8 +419,26 @@ var Schema = (function () {
     return row;
   }
 
+  var DATE_ONLY_COLUMNS = {
+    start_date: true,
+    end_date: true,
+    transaction_date: true
+  };
+
+  function normalizeCellValue(colName, val) {
+    if (val === undefined || val === null) return '';
+    if (Object.prototype.toString.call(val) === '[object Date]') {
+      if (isNaN(val.getTime())) return '';
+      var fmt = DATE_ONLY_COLUMNS[colName] ? 'yyyy-MM-dd' : "yyyy-MM-dd'T'HH:mm:ssXXX";
+      return Utilities.formatDate(val, Config.TIMEZONE, fmt);
+    }
+    return val;
+  }
+
   /**
    * Mengonversi array baris spreadsheet ke objek berdasarkan header aktual atau skema.
+   * Otomatis menormalisasi objek Date dari Google Sheets ke string ISO/YYYY-MM-DD
+   * agar selalu aman diserialisasi oleh google.script.run.
    * @param {string} sheetName
    * @param {Array} rowArray
    * @param {string[]=} headers
@@ -430,7 +448,7 @@ var Schema = (function () {
     var cols = headers && headers.length ? headers : getColumns(sheetName);
     var obj = {};
     for (var i = 0; i < cols.length; i++) {
-      obj[cols[i]] = rowArray[i] !== undefined ? rowArray[i] : '';
+      obj[cols[i]] = normalizeCellValue(cols[i], rowArray[i]);
     }
     return obj;
   }

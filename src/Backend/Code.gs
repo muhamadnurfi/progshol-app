@@ -309,6 +309,10 @@ function ensureRoutesRegistered() {
  * @param {string=} token Token sesi pengguna
  * @returns {Object}
  */
+function toGasSafeJson(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
 function apiDispatch(action, payload, token) {
   try {
     ensureRoutesRegistered();
@@ -335,12 +339,12 @@ function apiDispatch(action, payload, token) {
       action: action
     });
 
-    return Response.ok(result);
+    return toGasSafeJson(Response.ok(result));
   } catch (err) {
     var code = (err && err.code) || Response.CODES.INTERNAL_ERROR;
     var message = (err && err.message) || 'Terjadi kesalahan pada server.';
     var details = (err && err.details) || null;
     Logger.log('[apiDispatch ERROR] action=' + action + ' code=' + code + ' msg=' + message);
-    return Response.fail(code, message, details);
+    return toGasSafeJson(Response.fail(code, message, details));
   }
 }
