@@ -78,8 +78,8 @@ npm run clasp:open
 | Stage 3 | Backend core dan utilitas (`Database.gs`, `LockService`, `CacheService`) | Selesai |
 | Stage 4 | Authentication dan authorization (Login email/password, RBAC, BR-06) | Selesai |
 | Stage 5 | Frontend layout dan dashboard per role | Selesai (Preview UI) |
-| Stage 6 | Program management | Berikutnya |
-| Stage 7 | Approval workflow (Keimaman) | Menunggu |
+| Stage 6 | Program management | Selesai |
+| Stage 7 | Approval workflow (Keimaman) | Berikutnya |
 | Stage 8 | Budget management dan budget revision | Menunggu |
 | Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Menunggu |
 | Stage 10 | Monitoring program | Menunggu |
