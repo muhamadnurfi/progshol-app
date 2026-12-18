@@ -3,8 +3,8 @@
  */
 var Config = (function () {
   var APP_NAME = 'Progshol';
-  var APP_VERSION = '0.6.0';
-  var CURRENT_STAGE = 'Stage 6 — Program Management';
+  var APP_VERSION = '0.7.0';
+  var CURRENT_STAGE = 'Stage 7 — Approval Workflow';
   var TIMEZONE = 'Asia/Jakarta';
 
   var SPREADSHEET_NAME = 'Progshol_Database';

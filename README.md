@@ -79,8 +79,8 @@ npm run clasp:open
 | Stage 4 | Authentication dan authorization (Login email/password, RBAC, BR-06) | Selesai |
 | Stage 5 | Frontend layout dan dashboard per role | Selesai (Preview UI) |
 | Stage 6 | Program management | Selesai |
-| Stage 7 | Approval workflow (Keimaman) | Berikutnya |
-| Stage 8 | Budget management dan budget revision | Menunggu |
+| Stage 7 | Approval workflow (Keimaman) | Selesai |
+| Stage 8 | Budget management dan budget revision | Berikutnya |
 | Stage 9 | Finance pemeriksaan dan realisasi pengeluaran | Menunggu |
 | Stage 10 | Monitoring program | Menunggu |
 | Stage 11 | Evaluation | Menunggu |
