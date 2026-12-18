@@ -35,6 +35,16 @@
             ui.toast('Tidak dapat menonaktifkan akun yang sedang dipakai.', 'warning');
             return;
           }
+          if (window.WorkPlan.api.isGasRuntime()) {
+            window.WorkPlan.api
+              .call('users.update', { id: target.id, is_active: !target.active })
+              .then(function () {
+                ui.toast('Status pengguna ' + target.name + ' diperbarui.', 'success');
+                return window.WorkPlan.app.refreshFromServer();
+              })
+              .catch(function (err) { ui.toast(err.message || 'Gagal memperbarui status.', 'error'); });
+            return;
+          }
           var before = target.active ? 'Aktif' : 'Nonaktif';
           target.active = !target.active;
           store.addAudit(ctx.user, 'USER_STATUS_CHANGE', target.email, before, target.active ? 'Aktif' : 'Nonaktif');
@@ -53,6 +63,12 @@
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Nama Lengkap <span class="req">*</span></label><input class="wp-input" id="nu-name" placeholder="Nama lengkap" /></div>' +
             '<div class="wp-form-group"><label class="wp-label">Email <span class="req">*</span></label><input type="email" class="wp-input" id="nu-email" placeholder="nama@progshol.org" /></div>' +
+          '</div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Password Awal (min. 8 karakter) <span class="req">*</span></label><input type="password" class="wp-input" id="nu-pass" value="Progshol2026!" /></div>' +
+            '<div class="wp-form-group" style="display:flex;align-items:flex-end;padding-bottom:8px;">' +
+              '<label class="wp-checkbox-item"><input type="checkbox" id="nu-keim-flag" /> Berwenang persetujuan Keimaman (khusus Admin)</label>' +
+            '</div>' +
           '</div>' +
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Role Utama</label>' +
@@ -78,10 +94,35 @@
           document.getElementById('nu-save').addEventListener('click', function () {
             var name = document.getElementById('nu-name').value.trim();
             var email = document.getElementById('nu-email').value.trim().toLowerCase();
+            var password = document.getElementById('nu-pass').value;
             var role = document.getElementById('nu-role').value;
             var divId = document.getElementById('nu-div').value || null;
+            var canApprove = Boolean(document.getElementById('nu-keim-flag').checked);
             if (!name || !email) {
               ui.toast('Nama dan email wajib diisi.', 'error');
+              return;
+            }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('nu-save');
+              if (btn) btn.disabled = true;
+              window.WorkPlan.api
+                .call('users.create', {
+                  full_name: name,
+                  email: email,
+                  password: password,
+                  role_code: role,
+                  division_id: divId || '',
+                  can_approve_as_keimaman: canApprove
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Pengguna "' + name + '" ditambahkan.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  if (btn) btn.disabled = false;
+                  ui.toast(err.message || 'Gagal menambah pengguna.', 'error');
+                });
               return;
             }
             var labelMap = { ADMIN: 'Admin', KEIMAMAN: 'Keimaman', KEUANGAN: 'Keuangan', USER_DIVISI: 'User Divisi' };
@@ -136,7 +177,19 @@
         '</tbody></table></div></div></div>';
 
       document.getElementById('btn-add-year').addEventListener('click', function () {
-        var nextYear = Math.max.apply(null, store.data.workYears.map(function (y) { return y.year; })) + 1;
+        var nextYear = store.data.workYears.length
+          ? Math.max.apply(null, store.data.workYears.map(function (y) { return y.year; })) + 1
+          : new Date().getFullYear();
+        if (window.WorkPlan.api.isGasRuntime()) {
+          window.WorkPlan.api
+            .call('workYears.create', { year: nextYear, is_active: false })
+            .then(function () {
+              ui.toast('Tahun Kerja ' + nextYear + ' berhasil ditambahkan.', 'success');
+              return window.WorkPlan.app.refreshFromServer();
+            })
+            .catch(function (err) { ui.toast(err.message || 'Gagal menambah tahun kerja.', 'error'); });
+          return;
+        }
         store.data.workYears.unshift({
           id: 'WY-' + nextYear,
           year: nextYear,
@@ -154,6 +207,16 @@
       container.querySelectorAll('[data-activate-year]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var id = btn.getAttribute('data-activate-year');
+          if (window.WorkPlan.api.isGasRuntime()) {
+            window.WorkPlan.api
+              .call('workYears.setActive', { id: id })
+              .then(function () {
+                ui.toast('Tahun kerja aktif berhasil diperbarui.', 'success');
+                return window.WorkPlan.app.refreshFromServer();
+              })
+              .catch(function (err) { ui.toast(err.message || 'Gagal mengaktifkan tahun kerja.', 'error'); });
+            return;
+          }
           store.data.workYears.forEach(function (y) {
             y.isActive = (y.id === id);
             y.status = y.isActive ? 'Aktif' : 'Arsip';
@@ -188,16 +251,19 @@
     function renderSettings(container) {
       var ui = window.WorkPlan.ui;
       var s = window.WorkPlan.mockStore.data.settings;
+      var isLive = window.WorkPlan.api && window.WorkPlan.api.isGasRuntime();
       container.innerHTML =
         '<div class="wp-section-header">' +
           '<div><h2 class="wp-section-title">Pengaturan Sistem</h2><p class="wp-section-desc">Konfigurasi integrasi Google Sheets, Google Drive, dan sesi autentikasi.</p></div>' +
         '</div>' +
         '<div class="wp-card"><div class="wp-card-body">' +
-          '<div class="wp-alert wp-alert-info">Saat ini tampilan berjalan dalam <strong>Mode Preview Frontend (Mock Data)</strong>. Konfigurasi Spreadsheet ID & Drive Folder ID akan aktif setelah Stage 2 (Database Google Sheets) dihubungkan.</div>' +
+          (isLive
+            ? '<div class="wp-alert wp-alert-success">Aplikasi berjalan dalam <strong>Mode Live Google Apps Script</strong> dan terhubung langsung ke Google Sheets & Google Drive.</div>'
+            : '<div class="wp-alert wp-alert-info">Saat ini tampilan berjalan dalam <strong>Mode Preview Frontend (Mock Data)</strong>. Setelah di-deploy via <code>clasp</code>, aplikasi otomatis beralih ke Google Sheets.</div>') +
           '<div class="wp-form-group"><label class="wp-label">Nama Organisasi</label><input class="wp-input" value="' + ui.escapeHtml(s.organizationName) + '" disabled /></div>' +
           '<div class="wp-form-row">' +
-            '<div class="wp-form-group"><label class="wp-label">Google Spreadsheet Database ID</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.spreadsheetId) + '" disabled /></div>' +
-            '<div class="wp-form-group"><label class="wp-label">Google Drive Root Folder ID</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.driveFolderId) + '" disabled /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Status Google Spreadsheet Database</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.spreadsheetId) + '" disabled /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Status Google Drive Root Folder</label><input class="wp-input font-mono" value="' + ui.escapeHtml(s.driveFolderId) + '" disabled /></div>' +
           '</div>' +
           '<div class="wp-form-group"><label class="wp-label">Durasi Sesi Login (Jam)</label><input class="wp-input" style="max-width:160px;" value="' + s.sessionTimeoutHours + ' jam" disabled /></div>' +
         '</div></div>';

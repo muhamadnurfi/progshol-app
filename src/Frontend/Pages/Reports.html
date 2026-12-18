@@ -71,11 +71,43 @@
       });
 
       document.getElementById('btn-export-excel').addEventListener('click', function () {
+        if (window.WorkPlan.api.isGasRuntime()) {
+          var reportType = activeTab === 'budget' ? 'budgets' : (activeTab === 'evaluation' ? 'evaluations' : 'programs');
+          window.WorkPlan.api
+            .call('reports.export', {
+              report_type: reportType,
+              format: 'csv',
+              save_to_drive: true,
+              filters: { work_year_id: ctx.workYearId, division_id: divFilter === 'ALL' ? '' : divFilter }
+            })
+            .then(function (res) {
+              ui.downloadTextFile(res.content, res.mime_type, res.file_name);
+              ui.toast('Laporan CSV diekspor & diarsipkan di Drive Exports/.', 'success');
+            })
+            .catch(function (err) { ui.toast(err.message || 'Gagal mengekspor CSV.', 'error'); });
+          return;
+        }
         exportCsv(programs, store, ctx.workYearName);
         ui.toast('Laporan berhasil diekspor ke format CSV/Excel.', 'success');
       });
 
       document.getElementById('btn-export-pdf').addEventListener('click', function () {
+        if (window.WorkPlan.api.isGasRuntime()) {
+          var reportType = activeTab === 'budget' ? 'budgets' : (activeTab === 'evaluation' ? 'evaluations' : 'programs');
+          window.WorkPlan.api
+            .call('reports.export', {
+              report_type: reportType,
+              format: 'pdf',
+              save_to_drive: true,
+              filters: { work_year_id: ctx.workYearId, division_id: divFilter === 'ALL' ? '' : divFilter }
+            })
+            .then(function (res) {
+              ui.downloadBase64File(res.base64_data, res.mime_type, res.file_name);
+              ui.toast('Laporan PDF diekspor & diarsipkan di Drive Exports/.', 'success');
+            })
+            .catch(function (err) { ui.toast(err.message || 'Gagal mengekspor PDF.', 'error'); });
+          return;
+        }
         window.print();
       });
     }

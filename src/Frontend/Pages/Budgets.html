@@ -202,6 +202,22 @@
               ui.toast('Catatan pemeriksaan wajib diisi.', 'error');
               return;
             }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('fr-save');
+              if (btn) btn.disabled = true;
+              window.WorkPlan.api
+                .call('finance.submitReview', { program_id: p.id, review_status: status, note: note })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Catatan pemeriksaan Keuangan berhasil disimpan.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  if (btn) btn.disabled = false;
+                  ui.toast(err.message || 'Gagal menyimpan pemeriksaan.', 'error');
+                });
+              return;
+            }
             store.data.budgetReviews.push({
               id: 'BRV-' + String(store.data.budgetReviews.length + 1).padStart(3, '0'),
               programId: p.id,
@@ -243,7 +259,7 @@
           '</div>' +
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Nominal (Rp) <span class="req">*</span></label><input type="number" min="1" step="1000" class="wp-input" id="trx-amount" placeholder="Contoh: 500000" /></div>' +
-            '<div class="wp-form-group"><label class="wp-label">Nama File Bukti / Kwitansi</label><input class="wp-input" id="trx-attach" placeholder="Contoh: Kwitansi_Konsumsi.pdf" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Bukti / Kwitansi (Opsional, maks. 5 MB)</label><input type="file" class="wp-input" id="trx-file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" /><input class="wp-input" id="trx-attach" style="margin-top:6px;" placeholder="Atau tulis nama file (Mode Preview)" /></div>' +
           '</div>' +
           '<div class="wp-form-group"><label class="wp-label">Deskripsi Pengeluaran <span class="req">*</span></label><textarea class="wp-textarea" id="trx-desc" placeholder="Uraian pengeluaran sesuai bukti transaksi..."></textarea></div>',
         footerHtml:
@@ -271,6 +287,46 @@
             var desc = document.getElementById('trx-desc').value.trim();
             if (!p || !b || !date || !amount || amount <= 0 || !desc) {
               ui.toast('Lengkapi program, komponen, tanggal, nominal (>0), dan deskripsi.', 'error');
+              return;
+            }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('trx-save');
+              if (btn) btn.disabled = true;
+              var fileInp = document.getElementById('trx-file');
+              var fileObj = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
+              var uploadPromise = fileObj
+                ? ui.readFileAsBase64(fileObj).then(function (enc) {
+                    return window.WorkPlan.api.call('programs.uploadAttachment', {
+                      program_id: p.id,
+                      entity_type: 'transaction',
+                      entity_id: p.id,
+                      file_name: enc.file_name,
+                      mime_type: enc.mime_type,
+                      base64_data: enc.base64_data
+                    });
+                  })
+                : Promise.resolve(null);
+
+              uploadPromise
+                .then(function (att) {
+                  return window.WorkPlan.api.call('finance.transactions.record', {
+                    program_id: p.id,
+                    budget_item_id: b.id,
+                    transaction_date: date,
+                    amount: amount,
+                    description: desc,
+                    attachment_id: att ? att.id : ''
+                  });
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Realisasi sebesar ' + ui.formatRupiah(amount) + ' berhasil dicatat.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  if (btn) btn.disabled = false;
+                  ui.toast(err.message || 'Gagal mencatat realisasi.', 'error');
+                });
               return;
             }
             var newId = 'TRX-' + String(store.data.transactions.length + 1).padStart(3, '0');
@@ -346,6 +402,28 @@
             var reason = document.getElementById('rev-reason').value.trim();
             if (!reason) {
               ui.toast('Alasan pengajuan revisi wajib diisi.', 'error');
+              return;
+            }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('rev-req-submit');
+              if (btn) btn.disabled = true;
+              window.WorkPlan.api
+                .call('budgetRevisions.request', {
+                  program_id: p.id,
+                  reason: reason,
+                  items: draftItems.map(function (it) {
+                    return { item_name: it.name, description: it.description, quantity: it.qty, unit: it.unit, unit_price: it.unitPrice };
+                  })
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Pengajuan revisi anggaran dikirim ke Keimaman.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  if (btn) btn.disabled = false;
+                  ui.toast(err.message || 'Gagal mengajukan revisi anggaran.', 'error');
+                });
               return;
             }
             var newTotal = store.calcBudgetTotal(draftItems);

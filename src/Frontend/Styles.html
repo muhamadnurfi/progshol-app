@@ -68,6 +68,23 @@
     display: none !important;
   }
 
+  .wp-loading-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #3E8E7E 0%, #A9CDB8 50%, #123B36 100%);
+    background-size: 200% 100%;
+    animation: wp-loading-slide 1.1s linear infinite;
+    z-index: 999;
+  }
+
+  @keyframes wp-loading-slide {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
   /* ==================== LOGIN VIEW ==================== */
   .wp-auth-wrapper {
     min-height: 100vh;
@@ -490,6 +507,11 @@
     color: var(--wp-primary);
     font-size: 11.5px;
     font-weight: 700;
+  }
+
+  .wp-mode-pill.live {
+    background: var(--wp-success-soft);
+    color: var(--wp-success);
   }
 
   .wp-mode-dot {

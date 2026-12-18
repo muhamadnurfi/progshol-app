@@ -86,5 +86,5 @@ npm run clasp:open
 | Stage 11 | Evaluation | Selesai |
 | Stage 12 | Reports dan analytics (Ekspor Excel & PDF) | Selesai |
 | Stage 13 | Audit log | Selesai (terintegrasi di semua modul) |
-| Stage 14 | Pengujian integrasi Frontend↔Backend dan keamanan | Berikutnya |
-| Stage 15 | Deployment dan evaluasi penggunaan | Menunggu |
+| Stage 14 | Pengujian integrasi Frontend↔Backend dan keamanan | Selesai |
+| Stage 15 | Deployment dan evaluasi penggunaan (`clasp` & GitHub) | Berikutnya |

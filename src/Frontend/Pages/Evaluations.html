@@ -106,7 +106,9 @@
             '<div class="wp-form-group"><label class="wp-label">Kendala Pelaksanaan</label><textarea class="wp-textarea" id="ev-obs"' + dis + '>' + ui.escapeHtml(ev ? ev.obstacles : '') + '</textarea></div>' +
             '<div class="wp-form-group"><label class="wp-label">Saran Perbaikan</label><textarea class="wp-textarea" id="ev-rec"' + dis + '>' + ui.escapeHtml(ev ? ev.recommendations : '') + '</textarea></div>' +
           '</div>' +
-          '<div class="wp-form-group"><label class="wp-label">Dokumentasi Pendukung</label><input class="wp-input" id="ev-doc"' + dis + ' value="' + ui.escapeHtml(ev ? ev.documentation : '') + '" placeholder="Contoh: LPJ_dan_Foto_Kegiatan.pdf" /></div>',
+          '<div class="wp-form-group"><label class="wp-label">Dokumentasi Pendukung (Opsional, maks. 5 MB)</label>' +
+            (!readOnly ? '<input type="file" class="wp-input" id="ev-file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" />' : '') +
+            '<input class="wp-input" id="ev-doc" style="margin-top:6px;"' + dis + ' value="' + ui.escapeHtml(ev ? ev.documentation : '') + '" placeholder="Nama file dokumentasi (Mode Preview)" /></div>',
         footerHtml: readOnly
           ? '<button type="button" class="wp-btn wp-btn-secondary" id="ev-close">Tutup</button>'
           : '<button type="button" class="wp-btn wp-btn-secondary" id="ev-close">Batal</button>' +
@@ -119,6 +121,46 @@
               var result = document.getElementById('ev-result').value.trim();
               if (!result) {
                 ui.toast('Hasil pelaksanaan wajib diisi.', 'error');
+                return;
+              }
+              if (window.WorkPlan.api.isGasRuntime()) {
+                saveBtn.disabled = true;
+                var fileInp = document.getElementById('ev-file');
+                var fileObj = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
+                var up = fileObj
+                  ? ui.readFileAsBase64(fileObj).then(function (enc) {
+                      return window.WorkPlan.api.call('programs.uploadAttachment', {
+                        program_id: p.id,
+                        entity_type: 'evaluation',
+                        entity_id: p.id,
+                        file_name: enc.file_name,
+                        mime_type: enc.mime_type,
+                        base64_data: enc.base64_data
+                      });
+                    })
+                  : Promise.resolve(null);
+
+                up.then(function (att) {
+                  return window.WorkPlan.api.call('evaluations.save', {
+                    program_id: p.id,
+                    evaluation_status: document.getElementById('ev-status').value,
+                    execution_result: result,
+                    targets_achieved: document.getElementById('ev-ach').value.trim(),
+                    targets_not_achieved: document.getElementById('ev-notach').value.trim(),
+                    obstacles: document.getElementById('ev-obs').value.trim(),
+                    recommendations: document.getElementById('ev-rec').value.trim(),
+                    attachment_id: att ? att.id : ''
+                  });
+                })
+                  .then(function () {
+                    ui.closeModal();
+                    ui.toast('Evaluasi program berhasil disimpan.', 'success');
+                    return window.WorkPlan.app.refreshFromServer();
+                  })
+                  .catch(function (err) {
+                    saveBtn.disabled = false;
+                    ui.toast(err.message || 'Gagal menyimpan evaluasi.', 'error');
+                  });
                 return;
               }
               var payload = {

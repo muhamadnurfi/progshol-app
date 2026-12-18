@@ -205,6 +205,22 @@
               ui.toast('Catatan atau alasan keputusan wajib diisi.', 'error');
               return;
             }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('dec-confirm');
+              if (btn) btn.disabled = true;
+              window.WorkPlan.api
+                .call('approvals.decide', { program_id: p.id, decision: decision, note: note })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Keputusan "' + decision + '" untuk program ' + p.id + ' tersimpan.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  if (btn) btn.disabled = false;
+                  ui.toast(err.message || 'Gagal menyimpan keputusan.', 'error');
+                });
+              return;
+            }
             var prev = p.status;
             p.status = decision;
             if (decision === 'Disetujui') {
@@ -250,6 +266,22 @@
             var note = document.getElementById('rev-dec-note').value.trim();
             if (!note) {
               ui.toast('Catatan keputusan wajib diisi.', 'error');
+              return;
+            }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('rev-confirm');
+              if (btn) btn.disabled = true;
+              window.WorkPlan.api
+                .call('budgetRevisions.decide', { revision_id: rev.id, decision: decision, note: note })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Revisi anggaran ' + rev.id + ' telah ' + decision.toLowerCase() + '.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  if (btn) btn.disabled = false;
+                  ui.toast(err.message || 'Gagal memutuskan revisi anggaran.', 'error');
+                });
               return;
             }
             rev.status = decision;

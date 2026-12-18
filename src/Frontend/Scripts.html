@@ -1,6 +1,9 @@
 <script>
   /**
-   * WorkPlan - Application Controller, Role-Based Navigation (PRD Bagian 8) & API Bridge
+   * Progshol - Application Controller, Role-Based Navigation (PRD Bagian 8) & Dual-Mode API Bridge
+   *
+   * - Mode Live GAS (`google.script.run` tersedia): seluruh autentikasi & mutasi berjalan ke Google Sheets/Drive.
+   * - Mode Preview Lokal (`npm run preview`): berjalan dengan WorkPlan.mockStore tanpa koneksi GAS.
    */
   window.WorkPlan = window.WorkPlan || {};
 
@@ -9,19 +12,36 @@
       return typeof google !== 'undefined' && google.script && google.script.run;
     },
     call: function (action, payload) {
-      var token = sessionStorage.getItem('wp_session_token') || '';
+      var token = '';
+      try { token = sessionStorage.getItem('wp_session_token') || ''; } catch (e) {}
+
       return new Promise(function (resolve, reject) {
         if (!window.WorkPlan.api.isGasRuntime()) {
           reject(new Error('Mode Preview lokal aktif (menggunakan Mock Data).'));
           return;
         }
+        window.WorkPlan.ui.setLoading(true);
         google.script.run
           .withSuccessHandler(function (res) {
-            if (res && res.ok) resolve(res.data);
-            else reject(new Error((res && res.error && res.error.message) || 'Terjadi kesalahan.'));
+            window.WorkPlan.ui.setLoading(false);
+            if (res && res.ok) {
+              resolve(res.data);
+            } else {
+              var code = res && res.error && res.error.code;
+              var msg = (res && res.error && res.error.message) || 'Terjadi kesalahan pada server.';
+              if (code === 'UNAUTHORIZED' && action !== 'auth.login' && action !== 'auth.changePassword') {
+                if (window.WorkPlan.app && window.WorkPlan.app.handleSessionExpired) {
+                  window.WorkPlan.app.handleSessionExpired();
+                }
+              }
+              var err = new Error(msg);
+              err.code = code;
+              reject(err);
+            }
           })
           .withFailureHandler(function (err) {
-            reject(err || new Error('Gagal menghubungi server.'));
+            window.WorkPlan.ui.setLoading(false);
+            reject(err || new Error('Gagal menghubungi server Google Apps Script.'));
           })
           .apiDispatch(action, payload || {}, token);
       });
@@ -85,7 +105,6 @@
         ];
       }
 
-      // USER_DIVISI
       return [
         { section: 'Program Divisi' },
         { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -98,21 +117,27 @@
 
     function getActiveWorkYear() {
       var list = window.WorkPlan.mockStore.data.workYears;
-      return list.find(function (y) { return y.id === state.workYearId; }) || list[0];
+      var found = list.find(function (y) { return y.id === state.workYearId; });
+      if (found) return found;
+      var active = list.find(function (y) { return y.isActive; }) || list[0];
+      if (active) state.workYearId = active.id;
+      return active || { id: 'WY-2026', year: 2026, name: 'Tahun Kerja 2026', isActive: true };
     }
 
     function renderYearSelector() {
       var sel = document.getElementById('topbar-year-select');
       if (!sel) return;
       var years = window.WorkPlan.mockStore.data.workYears;
+      var current = getActiveWorkYear();
       sel.innerHTML = years.map(function (y) {
-        return '<option value="' + y.id + '"' + (y.id === state.workYearId ? ' selected' : '') + '>' +
+        return '<option value="' + y.id + '"' + (y.id === current.id ? ' selected' : '') + '>' +
           y.name + (y.isActive ? ' (Aktif)' : ' (Arsip)') +
         '</option>';
       }).join('');
     }
 
     function renderDemoSwitcher() {
+      if (window.WorkPlan.api.isGasRuntime()) return;
       var sel = document.getElementById('demo-role-switcher');
       if (!sel || !state.user) return;
       var store = window.WorkPlan.mockStore;
@@ -150,7 +175,6 @@
         });
       });
 
-      // Update user footer
       var initials = state.user.name.split(' ').slice(0, 2).map(function (s) { return s[0] || ''; }).join('').toUpperCase();
       document.getElementById('user-avatar').textContent = initials || 'PS';
       document.getElementById('user-name').textContent = state.user.name;
@@ -236,13 +260,71 @@
       state.route = routeId;
       renderSidebar();
       renderCurrentPage();
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
     function rerender() {
       renderYearSelector();
       renderSidebar();
       renderCurrentPage();
+    }
+
+    function refreshFromServer() {
+      if (!window.WorkPlan.api.isGasRuntime()) {
+        rerender();
+        return Promise.resolve();
+      }
+      return window.WorkPlan.api.call('app.bootstrap', {}).then(function (data) {
+        var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(data);
+        if (hydratedUser) {
+          state.user = hydratedUser;
+        }
+        rerender();
+        return hydratedUser;
+      });
+    }
+
+    function showAppShell() {
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('view-app').classList.remove('hidden');
+    }
+
+    function showLoginScreen() {
+      document.getElementById('view-app').classList.add('hidden');
+      document.getElementById('view-login').classList.remove('hidden');
+    }
+
+    function handleSessionExpired() {
+      state.user = null;
+      try { sessionStorage.removeItem('wp_session_token'); } catch (e) {}
+      showLoginScreen();
+      window.WorkPlan.ui.toast('Sesi berakhir. Silakan login kembali.', 'warning');
+    }
+
+    function loginLive(email, password) {
+      var ui = window.WorkPlan.ui;
+      var submitBtn = document.querySelector('#wp-login-form button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      return window.WorkPlan.api
+        .call('auth.login', { email: email, password: password })
+        .then(function (res) {
+          try { sessionStorage.setItem('wp_session_token', res.token); } catch (e) {}
+          state.route = 'dashboard';
+          return refreshFromServer();
+        })
+        .then(function (user) {
+          if (submitBtn) submitBtn.disabled = false;
+          showAppShell();
+          ui.toast('Selamat datang, ' + user.name + ' (' + user.roleLabel + ').', 'success');
+          if (user && user.mustChangePassword) {
+            ui.openChangePasswordModal(true);
+          }
+        })
+        .catch(function (err) {
+          if (submitBtn) submitBtn.disabled = false;
+          ui.toast(err.message || 'Gagal login. Periksa email dan password Anda.', 'error');
+        });
     }
 
     function loginByEmail(email) {
@@ -264,17 +346,20 @@
       state.route = 'dashboard';
       try { sessionStorage.setItem('wp_demo_email', user.email); } catch (e) {}
 
-      document.getElementById('view-login').classList.add('hidden');
-      document.getElementById('view-app').classList.remove('hidden');
+      showAppShell();
       rerender();
       ui.toast('Selamat datang, ' + user.name + ' (' + user.roleLabel + ').', 'success');
     }
 
     function logout() {
+      if (window.WorkPlan.api.isGasRuntime()) {
+        window.WorkPlan.api.call('auth.logout', {}).catch(function () {});
+        try { sessionStorage.removeItem('wp_session_token'); } catch (e) {}
+      } else {
+        try { sessionStorage.removeItem('wp_demo_email'); } catch (e) {}
+      }
       state.user = null;
-      try { sessionStorage.removeItem('wp_demo_email'); } catch (e) {}
-      document.getElementById('view-app').classList.add('hidden');
-      document.getElementById('view-login').classList.remove('hidden');
+      showLoginScreen();
       window.WorkPlan.ui.toast('Anda telah keluar dari aplikasi.', 'info');
     }
 
@@ -289,11 +374,36 @@
     }
 
     function init() {
+      var isLive = window.WorkPlan.api.isGasRuntime();
+
+      if (isLive) {
+        var demoLogin = document.getElementById('demo-login-box');
+        if (demoLogin) demoLogin.classList.add('hidden');
+        var demoSwitch = document.getElementById('demo-switcher-wrap');
+        if (demoSwitch) demoSwitch.classList.add('hidden');
+        var emailInp = document.getElementById('login-email');
+        var passInp = document.getElementById('login-password');
+        if (emailInp) emailInp.value = '';
+        if (passInp) passInp.value = '';
+        var modePill = document.getElementById('preview-mode-pill');
+        if (modePill) {
+          modePill.classList.add('live');
+          modePill.innerHTML = '<span class="wp-mode-dot"></span> Terhubung Google Sheets';
+          modePill.title = 'Aplikasi terhubung langsung ke Google Sheets & Google Drive';
+        }
+      }
+
       var loginForm = document.getElementById('wp-login-form');
       if (loginForm) {
         loginForm.addEventListener('submit', function (e) {
           e.preventDefault();
-          loginByEmail(document.getElementById('login-email').value);
+          var email = document.getElementById('login-email').value;
+          var password = document.getElementById('login-password').value;
+          if (isLive) {
+            loginLive(email, password);
+          } else {
+            loginByEmail(email);
+          }
         });
       }
 
@@ -302,6 +412,13 @@
           loginByEmail(btn.getAttribute('data-demo-email'));
         });
       });
+
+      var cpBtn = document.getElementById('btn-change-password');
+      if (cpBtn) {
+        cpBtn.addEventListener('click', function () {
+          window.WorkPlan.ui.openChangePasswordModal(false);
+        });
+      }
 
       var logoutBtn = document.getElementById('btn-logout');
       if (logoutBtn) logoutBtn.addEventListener('click', logout);
@@ -327,11 +444,29 @@
       var backdrop = document.getElementById('sidebar-backdrop');
       if (backdrop) backdrop.addEventListener('click', closeMobileSidebar);
 
-      // Restore session if reloaded during preview
-      var saved = null;
-      try { saved = sessionStorage.getItem('wp_demo_email'); } catch (e) {}
-      if (saved) {
-        loginByEmail(saved);
+      // Restore session
+      if (isLive) {
+        var existingToken = null;
+        try { existingToken = sessionStorage.getItem('wp_session_token'); } catch (e) {}
+        if (existingToken) {
+          refreshFromServer()
+            .then(function (user) {
+              if (user) {
+                showAppShell();
+                if (user.mustChangePassword) window.WorkPlan.ui.openChangePasswordModal(true);
+              }
+            })
+            .catch(function () {
+              try { sessionStorage.removeItem('wp_session_token'); } catch (e) {}
+              showLoginScreen();
+            });
+        }
+      } else {
+        var saved = null;
+        try { saved = sessionStorage.getItem('wp_demo_email'); } catch (e) {}
+        if (saved) {
+          loginByEmail(saved);
+        }
       }
     }
 
@@ -344,6 +479,8 @@
     return {
       navigate: navigate,
       rerender: rerender,
+      refreshFromServer: refreshFromServer,
+      handleSessionExpired: handleSessionExpired,
       loginByEmail: loginByEmail,
       logout: logout
     };

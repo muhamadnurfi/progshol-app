@@ -118,6 +118,138 @@ function checkSystemHealth() {
   };
 }
 
+/**
+ * Mengembalikan snapshot data terotorisasi sesuai role pengguna dalam 1 kali round-trip GAS
+ * agar antarmuka Frontend cepat dan selalu sinkron dengan Google Sheets.
+ *
+ * @param {Object} actor Public user terverifikasi dari Auth.verifySession()
+ * @returns {Object}
+ */
+function buildAppBootstrap(actor) {
+  Authorization.requireAuth(actor);
+
+  var workYears = UserService.listWorkYears(actor);
+  var divisions = UserService.listDivisions(actor);
+  var roles = UserService.listRoles(actor);
+  var users = Authorization.hasPermission(actor, 'users.manage') ? UserService.listUsers(actor) : [];
+
+  var userNameMap = {};
+  var allUsersRaw = UserRepository.findAllUsers();
+  for (var u = 0; u < allUsersRaw.length; u++) {
+    userNameMap[allUsersRaw[u].id] = allUsersRaw[u].full_name;
+  }
+
+  var programs = ProgramService.list(actor, { include_archived: true });
+  var accessibleProgramIds = {};
+  for (var p = 0; p < programs.length; p++) {
+    accessibleProgramIds[programs[p].id] = true;
+  }
+
+  // Batch-read child tables untuk menghindari query N+1
+  var allBudgets = Database.getAll(Schema.SHEETS.PROGRAM_BUDGETS);
+  var budgetsByPrg = {};
+  for (var b = 0; b < allBudgets.length; b++) {
+    var bRow = allBudgets[b];
+    if (!accessibleProgramIds[bRow.program_id] || !Utils.toBoolean(bRow.is_active)) continue;
+    if (!budgetsByPrg[bRow.program_id]) budgetsByPrg[bRow.program_id] = [];
+    budgetsByPrg[bRow.program_id].push(bRow);
+  }
+
+  var allMembers = Database.getAll(Schema.SHEETS.PROGRAM_MEMBERS);
+  var membersByPrg = {};
+  for (var m = 0; m < allMembers.length; m++) {
+    var mRow = allMembers[m];
+    if (!accessibleProgramIds[mRow.program_id]) continue;
+    if (!membersByPrg[mRow.program_id]) membersByPrg[mRow.program_id] = [];
+    membersByPrg[mRow.program_id].push(mRow.member_name);
+  }
+
+  var allAttachments = Database.getAll(Schema.SHEETS.PROGRAM_ATTACHMENTS);
+  var attachByPrg = {};
+  var attachById = {};
+  for (var a = 0; a < allAttachments.length; a++) {
+    var aRow = allAttachments[a];
+    if (!accessibleProgramIds[aRow.program_id]) continue;
+    attachById[aRow.id] = aRow;
+    if (!attachByPrg[aRow.program_id]) attachByPrg[aRow.program_id] = [];
+    attachByPrg[aRow.program_id].push(aRow.file_name);
+  }
+
+  var hydratedPrograms = programs.map(function (prg) {
+    return Object.assign({}, prg, {
+      supporting_division_ids: (prg.supporting_divisions || []).map(function (s) { return s.division_id; }),
+      members: membersByPrg[prg.id] || [],
+      attachments: attachByPrg[prg.id] || [],
+      budgets: budgetsByPrg[prg.id] || []
+    });
+  });
+
+  var approvals = ApprovalService.listHistory(actor, {});
+
+  var budgetReviews = Database.getAll(Schema.SHEETS.BUDGET_REVIEWS)
+    .filter(function (r) { return accessibleProgramIds[r.program_id]; })
+    .map(function (r) {
+      return Object.assign({}, r, {
+        budget_version: Utils.toNumber(r.budget_version, 1),
+        reviewer_name: userNameMap[r.reviewer_user_id] || r.reviewer_user_id
+      });
+    });
+
+  var budgetRevisions = BudgetRevisionService.list(actor, {});
+  var transactions = FinanceService.listTransactions(actor, {}).map(function (t) {
+    var att = t.attachment_id ? attachById[t.attachment_id] : null;
+    return Object.assign({}, t, {
+      attachment_name: att ? att.file_name : ''
+    });
+  });
+
+  var progressLogs = Database.getAll(Schema.SHEETS.PROGRAM_PROGRESS)
+    .filter(function (l) { return accessibleProgramIds[l.program_id]; })
+    .map(function (l) {
+      var att = l.attachment_id ? attachById[l.attachment_id] : null;
+      return Object.assign({}, l, {
+        progress_percent: Utils.toNumber(l.progress_percent, 0),
+        updated_by_name: userNameMap[l.updated_by] || l.updated_by,
+        attachment_name: att ? att.file_name : ''
+      });
+    });
+
+  var evaluations = Database.getAll(Schema.SHEETS.PROGRAM_EVALUATIONS)
+    .filter(function (e) { return accessibleProgramIds[e.program_id]; })
+    .map(function (e) {
+      var att = e.attachment_id ? attachById[e.attachment_id] : null;
+      return Object.assign({}, e, {
+        total_realization_snapshot: Utils.toNumber(e.total_realization_snapshot, 0),
+        filled_by_name: userNameMap[e.filled_by] || e.filled_by,
+        attachment_name: att ? att.file_name : ''
+      });
+    });
+
+  var auditLogs = Authorization.hasPermission(actor, 'audit.view')
+    ? AuditService.list(actor, { limit: 100 })
+    : [];
+
+  var health = actor.role_code === Config.ROLES.ADMIN ? checkSystemHealth() : null;
+
+  return {
+    user: actor,
+    workYears: workYears,
+    divisions: divisions,
+    roles: roles,
+    users: users,
+    programs: hydratedPrograms,
+    approvals: approvals,
+    budgetReviews: budgetReviews,
+    budgetRevisions: budgetRevisions,
+    transactions: transactions,
+    progressLogs: progressLogs,
+    evaluations: evaluations,
+    auditLogs: auditLogs,
+    health: health,
+    syncedAt: Utils.nowIso()
+  };
+}
+
 // Registrasi route sistem bawaan + inisialisasi lazy route modul (aman terhadap urutan load file .gs)
 var _routesInitialized = false;
 
@@ -136,6 +268,13 @@ function ensureRoutesRegistered() {
     isPublic: true,
     handler: function () {
       return checkSystemHealth();
+    }
+  });
+
+  ApiRouter.register('app.bootstrap', {
+    isPublic: false,
+    handler: function (_payload, ctx) {
+      return buildAppBootstrap(ctx.user);
     }
   });
 

@@ -149,6 +149,134 @@
       );
     }
 
+    var loadingCounter = 0;
+
+    function setLoading(isLoading) {
+      var bar = document.getElementById('wp-loading-bar');
+      if (!bar) return;
+      loadingCounter = Math.max(0, loadingCounter + (isLoading ? 1 : -1));
+      if (loadingCounter > 0) bar.classList.remove('hidden');
+      else bar.classList.add('hidden');
+    }
+
+    function readFileAsBase64(file, maxBytes) {
+      var limit = maxBytes || 5 * 1024 * 1024; // 5 MB
+      return new Promise(function (resolve, reject) {
+        if (!file) {
+          resolve(null);
+          return;
+        }
+        if (file.size > limit) {
+          reject(new Error('Ukuran file melebihi batas maksimal 5 MB.'));
+          return;
+        }
+        var allowedExt = /\.(pdf|png|jpe?g|docx?|xlsx?)$/i;
+        if (!allowedExt.test(file.name)) {
+          reject(new Error('Tipe file harus PDF, JPG, PNG, DOC/DOCX, atau XLS/XLSX.'));
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var result = String(reader.result || '');
+          var commaIdx = result.indexOf(',');
+          resolve({
+            file_name: file.name,
+            mime_type: file.type || 'application/octet-stream',
+            base64_data: commaIdx !== -1 ? result.substring(commaIdx + 1) : result
+          });
+        };
+        reader.onerror = function () {
+          reject(new Error('Gagal membaca file lampiran.'));
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function downloadTextFile(content, mimeType, fileName) {
+      var blob = new Blob([content], { type: mimeType || 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadBase64File(base64, mimeType, fileName) {
+      var binStr = atob(base64);
+      var bytes = new Uint8Array(binStr.length);
+      for (var i = 0; i < binStr.length; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      var blob = new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function openChangePasswordModal(isForced) {
+      openModal({
+        title: isForced ? 'Wajib Ganti Password Awal' : 'Ganti Password Akun',
+        bodyHtml:
+          (isForced
+            ? '<div class="wp-alert wp-alert-warning">Demi keamanan, silakan ganti password sementara Anda sebelum melanjutkan penggunaan Progshol.</div>'
+            : '') +
+          '<div class="wp-form-group"><label class="wp-label">Password Saat Ini <span class="req">*</span></label><input type="password" class="wp-input" id="cp-current" autocomplete="current-password" /></div>' +
+          '<div class="wp-form-group"><label class="wp-label">Password Baru (min. 8 karakter) <span class="req">*</span></label><input type="password" class="wp-input" id="cp-next" autocomplete="new-password" /></div>' +
+          '<div class="wp-form-group"><label class="wp-label">Konfirmasi Password Baru <span class="req">*</span></label><input type="password" class="wp-input" id="cp-confirm" autocomplete="new-password" /></div>',
+        footerHtml:
+          (!isForced ? '<button type="button" class="wp-btn wp-btn-secondary" id="cp-cancel">Batal</button>' : '') +
+          '<button type="button" class="wp-btn wp-btn-primary" id="cp-save">Simpan Password Baru</button>',
+        onMount: function () {
+          var cancelBtn = document.getElementById('cp-cancel');
+          if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+          document.getElementById('cp-save').addEventListener('click', function () {
+            var cur = document.getElementById('cp-current').value;
+            var next = document.getElementById('cp-next').value;
+            var conf = document.getElementById('cp-confirm').value;
+            if (!cur || !next || !conf) {
+              toast('Semua kolom password wajib diisi.', 'error');
+              return;
+            }
+            if (next.length < 8) {
+              toast('Password baru minimal 8 karakter.', 'error');
+              return;
+            }
+            if (next !== conf) {
+              toast('Konfirmasi password baru tidak cocok.', 'error');
+              return;
+            }
+
+            if (window.WorkPlan.api && window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('cp-save');
+              btn.disabled = true;
+              window.WorkPlan.api
+                .call('auth.changePassword', { currentPassword: cur, newPassword: next })
+                .then(function () {
+                  closeModal();
+                  toast('Password berhasil diperbarui.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  btn.disabled = false;
+                  toast(err.message || 'Gagal mengganti password.', 'error');
+                });
+            } else {
+              closeModal();
+              toast('Password diperbarui (Mode Preview lokal).', 'success');
+            }
+          });
+        }
+      });
+    }
+
     return {
       escapeHtml: escapeHtml,
       formatRupiah: formatRupiah,
@@ -159,7 +287,12 @@
       toast: toast,
       openModal: openModal,
       closeModal: closeModal,
-      icon: icon
+      icon: icon,
+      setLoading: setLoading,
+      readFileAsBase64: readFileAsBase64,
+      downloadTextFile: downloadTextFile,
+      downloadBase64File: downloadBase64File,
+      openChangePasswordModal: openChangePasswordModal
     };
   })();
 
@@ -531,6 +664,219 @@
       return !isNaN(end.getTime()) && end < now && Number(program.progress) < 100;
     }
 
+    /**
+     * Memetakan payload `app.bootstrap` dari Google Apps Script (snake_case)
+     * ke struktur store frontend sehingga seluruh halaman menampilkan data live Google Sheets.
+     */
+    function hydrateFromBootstrap(payload) {
+      if (!payload) return null;
+
+      data.workYears = (payload.workYears || []).map(function (y) {
+        return {
+          id: y.id,
+          year: Number(y.year),
+          name: y.name,
+          startDate: y.start_date,
+          endDate: y.end_date,
+          isActive: Boolean(y.is_active),
+          status: y.is_active ? 'Aktif' : 'Arsip'
+        };
+      });
+
+      data.divisions = (payload.divisions || []).map(function (d) {
+        return {
+          id: d.id,
+          code: d.code,
+          name: d.name,
+          description: d.description || '',
+          active: Boolean(d.is_active)
+        };
+      });
+
+      data.users = (payload.users || []).map(function (u) {
+        return {
+          id: u.id,
+          name: u.full_name,
+          email: u.email,
+          role: u.role_code,
+          roleLabel: u.role_name,
+          divisionId: u.division_id || null,
+          isKeimamanApprover: Boolean(u.can_approve_as_keimaman),
+          active: Boolean(u.is_active)
+        };
+      });
+
+      data.programs = (payload.programs || []).map(function (p) {
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description || '',
+          objective: p.objective || '',
+          workYearId: p.work_year_id,
+          divisionId: p.division_id,
+          supportingDivisionIds: p.supporting_division_ids || [],
+          startDate: p.start_date,
+          endDate: p.end_date,
+          picName: p.pic_name,
+          members: p.members || [],
+          targetAudience: p.target_audience || '',
+          expectedOutput: p.expected_output || '',
+          status: p.status,
+          progress: Number(p.progress_percent) || 0,
+          createdBy: p.created_by,
+          archived: Boolean(p.is_archived),
+          attachments: p.attachments || [],
+          budgets: (p.budgets || []).map(function (b) {
+            return {
+              id: b.id,
+              name: b.item_name,
+              description: b.description || '',
+              qty: Number(b.quantity) || 0,
+              unit: b.unit || 'paket',
+              unitPrice: Number(b.unit_price) || 0
+            };
+          }),
+          approvedBudgetTotal: Number(p.approved_budget_total) || 0,
+          activeBudgetVersion: Number(p.active_budget_version) || 1
+        };
+      });
+
+      data.approvals = (payload.approvals || []).map(function (a) {
+        return {
+          id: a.id,
+          programId: a.program_id,
+          deciderId: a.decider_user_id,
+          deciderName: a.decider_name || a.decider_user_id,
+          decision: a.decision,
+          note: a.note || '',
+          createdAt: a.decided_at
+        };
+      });
+
+      data.budgetReviews = (payload.budgetReviews || []).map(function (r) {
+        return {
+          id: r.id,
+          programId: r.program_id,
+          budgetVersion: Number(r.budget_version) || 1,
+          reviewerName: r.reviewer_name || r.reviewer_user_id,
+          status: r.review_status,
+          note: r.note || '',
+          createdAt: r.reviewed_at
+        };
+      });
+
+      data.budgetRevisions = (payload.budgetRevisions || []).map(function (rev) {
+        var dec = (rev.approvals && rev.approvals.length) ? rev.approvals[rev.approvals.length - 1] : null;
+        return {
+          id: rev.id,
+          programId: rev.program_id,
+          requestedBy: rev.requested_by,
+          requestedByName: rev.requested_by_name || rev.requested_by,
+          reason: rev.reason || '',
+          oldTotal: Number(rev.old_total_amount) || 0,
+          newTotal: Number(rev.new_total_amount) || 0,
+          newItems: (rev.proposed_items || []).map(function (it, idx) {
+            return {
+              id: 'REV-IT-' + idx,
+              name: it.item_name || it.name,
+              description: it.description || '',
+              qty: Number(it.quantity !== undefined ? it.quantity : it.qty) || 0,
+              unit: it.unit || 'paket',
+              unitPrice: Number(it.unit_price !== undefined ? it.unit_price : it.unitPrice) || 0
+            };
+          }),
+          status: rev.status,
+          decisionNote: dec ? dec.note : '',
+          decidedByName: dec ? dec.decider_name : '',
+          createdAt: rev.requested_at,
+          decidedAt: dec ? dec.decided_at : ''
+        };
+      });
+
+      data.transactions = (payload.transactions || []).map(function (t) {
+        return {
+          id: t.id,
+          programId: t.program_id,
+          budgetItemId: t.budget_item_id,
+          budgetItemName: t.budget_item_name_snapshot || t.budget_item_id,
+          date: t.transaction_date,
+          amount: Number(t.amount) || 0,
+          description: t.description || '',
+          attachment: t.attachment_name || '',
+          recordedBy: t.recorded_by_name || t.recorded_by
+        };
+      });
+
+      data.progressLogs = (payload.progressLogs || []).map(function (l) {
+        return {
+          id: l.id,
+          programId: l.program_id,
+          status: l.status,
+          percent: Number(l.progress_percent) || 0,
+          note: l.note || '',
+          obstacle: l.obstacle || '',
+          documentation: l.attachment_name || '',
+          updatedBy: l.updated_by_name || l.updated_by,
+          updatedAt: l.recorded_at
+        };
+      });
+
+      data.evaluations = (payload.evaluations || []).map(function (e) {
+        return {
+          id: e.id,
+          programId: e.program_id,
+          status: e.evaluation_status,
+          executionResult: e.execution_result || '',
+          targetsAchieved: e.targets_achieved || '',
+          targetsNotAchieved: e.targets_not_achieved || '',
+          obstacles: e.obstacles || '',
+          recommendations: e.recommendations || '',
+          documentation: e.attachment_name || '',
+          updatedBy: e.filled_by_name || e.filled_by,
+          updatedAt: e.updated_at || e.created_at
+        };
+      });
+
+      data.auditLogs = (payload.auditLogs || []).map(function (a) {
+        return {
+          id: a.id,
+          userName: a.user_email || a.user_id,
+          role: a.user_role || '',
+          action: a.action,
+          target: (a.entity_type || '') + (a.entity_id ? ' (' + a.entity_id + ')' : ''),
+          before: a.before_json || '-',
+          after: a.after_json || '-',
+          createdAt: a.created_at
+        };
+      });
+
+      if (payload.health) {
+        data.settings = {
+          organizationName: 'Organisasi Progshol',
+          spreadsheetId: payload.health.databaseReady
+            ? 'Terhubung (' + payload.health.verifiedSheets + '/' + payload.health.expectedSheets + ' sheet aktif)'
+            : 'Belum siap — jalankan setupProgsholDatabase()',
+          driveFolderId: payload.health.driveConfigured ? 'Terhubung (Progshol_Storage)' : 'Belum dikonfigurasi',
+          sessionTimeoutHours: 6
+        };
+      }
+
+      if (payload.user) {
+        return {
+          id: payload.user.id,
+          name: payload.user.full_name,
+          email: payload.user.email,
+          role: payload.user.role_code,
+          roleLabel: payload.user.role_name,
+          divisionId: payload.user.division_id || null,
+          isKeimamanApprover: Boolean(payload.user.can_approve_as_keimaman),
+          mustChangePassword: Boolean(payload.user.must_change_password),
+          active: Boolean(payload.user.is_active)
+        };
+      }
+      return null;
+    }
+
     return {
       data: data,
       calcBudgetTotal: calcBudgetTotal,
@@ -539,7 +885,8 @@
       getLatestReview: getLatestReview,
       getEvaluation: getEvaluation,
       addAudit: addAudit,
-      isProgramDelayed: isProgramDelayed
+      isProgramDelayed: isProgramDelayed,
+      hydrateFromBootstrap: hydrateFromBootstrap
     };
   })();
 </script>

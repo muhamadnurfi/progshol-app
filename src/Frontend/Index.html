@@ -11,6 +11,7 @@
   <?!= include('Frontend/Styles'); ?>
 </head>
 <body>
+  <div id="wp-loading-bar" class="wp-loading-bar hidden" aria-hidden="true"></div>
   <!-- ==================== LOGIN SCREEN ==================== -->
   <section id="view-login" class="wp-auth-wrapper">
     <div class="wp-auth-hero">
@@ -67,7 +68,7 @@
           <button type="submit" class="wp-btn wp-btn-primary wp-btn-block">Masuk Aplikasi</button>
         </form>
 
-        <div class="wp-demo-accounts">
+        <div id="demo-login-box" class="wp-demo-accounts">
           <div class="wp-demo-accounts-title">Akses Cepat Preview per Role (Mock Data)</div>
           <div class="wp-demo-grid">
             <button type="button" class="wp-demo-btn" data-demo-email="admin@progshol.org">
@@ -123,12 +124,17 @@
             <div id="user-role" class="wp-user-role">-</div>
           </div>
         </div>
-        <div style="margin-bottom:8px;">
+        <div id="demo-switcher-wrap" style="margin-bottom:8px;">
           <select id="demo-role-switcher" class="wp-select wp-select-sm" style="width:100%;background:#0c2a26;color:#E4EEEA;border-color:#3E8E7E;" title="Ganti akun demo untuk uji tampilan per role"></select>
         </div>
-        <button id="btn-logout" type="button" class="wp-btn wp-btn-secondary wp-btn-sm wp-btn-block" style="background:rgba(228,238,234,0.12);color:#E4EEEA;border-color:rgba(169,205,184,0.32);">
-          Keluar (Logout)
-        </button>
+        <div style="display:flex;gap:6px;">
+          <button id="btn-change-password" type="button" class="wp-btn wp-btn-secondary wp-btn-sm" style="flex:1;background:rgba(228,238,234,0.08);color:#E4EEEA;border-color:rgba(169,205,184,0.28);">
+            Password
+          </button>
+          <button id="btn-logout" type="button" class="wp-btn wp-btn-secondary wp-btn-sm" style="flex:1;background:rgba(228,238,234,0.14);color:#E4EEEA;border-color:rgba(169,205,184,0.34);">
+            Keluar
+          </button>
+        </div>
       </div>
     </aside>
 

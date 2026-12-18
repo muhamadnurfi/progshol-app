@@ -181,6 +181,16 @@
         ui.toast('Program wajib memiliki minimal 1 komponen anggaran (BR-09).', 'error');
         return;
       }
+      if (window.WorkPlan.api.isGasRuntime()) {
+        window.WorkPlan.api
+          .call('programs.submit', { id: programId })
+          .then(function () {
+            ui.toast('Program "' + p.name + '" berhasil diajukan ke Keimaman.', 'success');
+            return window.WorkPlan.app.refreshFromServer();
+          })
+          .catch(function (err) { ui.toast(err.message || 'Gagal mengajukan program.', 'error'); });
+        return;
+      }
       var prev = p.status;
       p.status = 'Diajukan';
       store.addAudit(currentCtx.user, 'PROGRAM_SUBMIT', p.id, prev, 'Diajukan');
@@ -191,6 +201,16 @@
     function deleteDraft(programId) {
       var store = window.WorkPlan.mockStore;
       var ui = window.WorkPlan.ui;
+      if (window.WorkPlan.api.isGasRuntime()) {
+        window.WorkPlan.api
+          .call('programs.deleteDraft', { id: programId })
+          .then(function () {
+            ui.toast('Draft program dihapus.', 'info');
+            return window.WorkPlan.app.refreshFromServer();
+          })
+          .catch(function (err) { ui.toast(err.message || 'Gagal menghapus draft.', 'error'); });
+        return;
+      }
       var idx = store.data.programs.findIndex(function (x) { return x.id === programId && x.status === 'Draft'; });
       if (idx === -1) return;
       var removed = store.data.programs.splice(idx, 1)[0];
@@ -326,6 +346,10 @@
             '<div class="wp-form-group"><label class="wp-label">Output yang Diharapkan</label><textarea class="wp-textarea" id="f-output" style="min-height:64px;">' + ui.escapeHtml(existing ? existing.expectedOutput : '') + '</textarea></div>' +
           '</div>' +
           '<div class="wp-form-group">' +
+            '<label class="wp-label">Lampiran Proposal / Dokumen Pendukung (Opsional, maks. 5 MB)</label>' +
+            '<input type="file" class="wp-input" id="f-attachment" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" />' +
+          '</div>' +
+          '<div class="wp-form-group">' +
             '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
               '<label class="wp-label" style="margin:0;">Rincian Kebutuhan Anggaran (BR-09 & BR-10) <span class="req">*</span></label>' +
               '<button type="button" class="wp-btn wp-btn-secondary wp-btn-sm" id="btn-add-budget-row">+ Tambah Komponen</button>' +
@@ -456,6 +480,62 @@
                 };
               })
             };
+
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var fileInput = document.getElementById('f-attachment');
+              var fileObj = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+              var apiPayload = {
+                id: existing ? existing.id : undefined,
+                work_year_id: currentCtx.workYearId,
+                division_id: payload.divisionId,
+                supporting_division_ids: payload.supportingDivisionIds,
+                name: payload.name,
+                description: payload.description,
+                objective: payload.objective,
+                start_date: payload.startDate,
+                end_date: payload.endDate,
+                pic_name: payload.picName,
+                members: payload.members,
+                target_audience: payload.targetAudience,
+                expected_output: payload.expectedOutput,
+                budgets: payload.budgets.map(function (b) {
+                  return { item_name: b.name, description: b.description, quantity: b.qty, unit: b.unit, unit_price: b.unitPrice };
+                }),
+                submitNow: targetStatus === 'Diajukan'
+              };
+              var btnD = document.getElementById('btn-save-draft');
+              var btnS = document.getElementById('btn-save-submit');
+              if (btnD) btnD.disabled = true;
+              if (btnS) btnS.disabled = true;
+
+              var actionName = existing ? 'programs.update' : 'programs.create';
+              window.WorkPlan.api
+                .call(actionName, apiPayload)
+                .then(function (savedProg) {
+                  if (!fileObj) return savedProg;
+                  return ui.readFileAsBase64(fileObj).then(function (encoded) {
+                    return window.WorkPlan.api.call('programs.uploadAttachment', {
+                      program_id: savedProg.id,
+                      entity_type: 'program',
+                      entity_id: savedProg.id,
+                      file_name: encoded.file_name,
+                      mime_type: encoded.mime_type,
+                      base64_data: encoded.base64_data
+                    });
+                  });
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Program "' + name + '" berhasil disimpan ke Google Sheets.', 'success');
+                  return window.WorkPlan.app.refreshFromServer();
+                })
+                .catch(function (err) {
+                  if (btnD) btnD.disabled = false;
+                  if (btnS) btnS.disabled = false;
+                  ui.toast(err.message || 'Gagal menyimpan program.', 'error');
+                });
+              return;
+            }
 
             if (existing) {
               var oldStatus = existing.status;
