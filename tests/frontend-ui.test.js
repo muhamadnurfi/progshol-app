@@ -26,6 +26,12 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   assert.equal(/program kerja/i.test(html), false, 'Masih ada teks "Program Kerja" yang belum diubah');
   assert.equal(html.includes('data-toggle-password="login-password"'), true);
   assert.equal(html.includes('id="view-app"'), true);
+  assert.equal(html.includes('name="viewport" content="width=device-width, initial-scale=1"'), true);
+  assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(\.0)?/i.test(html), false, 'Zoom manual pengguna tidak boleh dinonaktifkan');
+  assert.equal(html.includes('id="btn-sync-data"'), true);
+  assert.equal(html.includes('id="btn-sidebar-close"'), true);
+  assert.equal(html.includes('font-size: 16px;'), true, 'Ukuran font input minimal 16px untuk mencegah auto-zoom iOS');
+  assert.equal(html.includes('localStorage.getItem'), true, 'Token sesi harus mendukung persistensi localStorage');
 });
 
 test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua modul halaman', () => {
@@ -70,6 +76,14 @@ test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua
       setItem: () => {},
       removeItem: () => {}
     },
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {}
+    },
+    addEventListener: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
     console,
     setTimeout: () => 0,
     Number,

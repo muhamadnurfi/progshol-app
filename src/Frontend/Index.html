@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <base target="_top" />
   <title><?= appName ?> — Sistem Manajemen Program Amal Solih Tahunan</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -116,7 +117,10 @@
           <span class="wp-brand-icon">P</span>
           <span><?= appName ?></span>
         </div>
-        <span style="font-size:11px;color:#A9CDB8;">v<?= appVersion ?></span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:11px;color:#A9CDB8;">v<?= appVersion ?></span>
+          <button id="btn-sidebar-close" class="wp-sidebar-close" type="button" aria-label="Tutup menu">&times;</button>
+        </div>
       </div>
 
       <nav id="wp-sidebar-nav" class="wp-sidebar-nav" aria-label="Navigasi Utama"></nav>
@@ -151,8 +155,12 @@
         </div>
         <div class="wp-topbar-right">
           <span id="preview-mode-pill" class="wp-mode-pill" title="Menggunakan data simulasi lokal sebelum database Google Sheets dihubungkan">
-            <span class="wp-mode-dot"></span> Mode Preview UI
+            <span class="wp-mode-dot"></span> <span class="wp-mode-text">Mode Preview UI</span>
           </span>
+          <button id="btn-sync-data" type="button" class="wp-btn wp-btn-secondary wp-btn-sm wp-sync-btn" title="Sinkronkan data terbaru dari Google Sheets" aria-label="Sinkronkan data">
+            <svg class="wp-sync-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span class="wp-sync-label">Sinkron</span>
+          </button>
           <select id="topbar-year-select" class="wp-select wp-select-sm" aria-label="Pilih Tahun Kerja"></select>
         </div>
       </header>

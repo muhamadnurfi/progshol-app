@@ -15,6 +15,10 @@ var ProgramValidation = (function () {
 
   function validateDateString(dateStr, fieldLabel) {
     var val = Utils.cleanString(dateStr);
+    // Normalisasi ISO timestamp (mis. 2026-11-20T00:00:00.000Z) menjadi YYYY-MM-DD
+    if (/^\d{4}-\d{2}-\d{2}T/.test(val)) {
+      val = val.substring(0, 10);
+    }
     if (!val || !DATE_RE.test(val)) {
       throw Response.createError(
         Response.CODES.VALIDATION_ERROR,

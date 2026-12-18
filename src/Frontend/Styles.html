@@ -55,13 +55,21 @@
   html, body {
     margin: 0;
     padding: 0;
+    width: 100%;
+    max-width: 100%;
     min-height: 100%;
+    overflow-x: hidden;
     font-family: 'Lexend Deca', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background: var(--wp-bg);
     color: var(--wp-text);
     font-size: 14px;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body.wp-no-scroll {
+    overflow: hidden;
   }
 
   .hidden {
@@ -266,7 +274,10 @@
   /* ==================== APP SHELL ==================== */
   .wp-app-layout {
     display: flex;
+    width: 100%;
+    max-width: 100%;
     min-height: 100vh;
+    overflow-x: clip;
   }
 
   .wp-sidebar {
@@ -290,6 +301,26 @@
     align-items: center;
     justify-content: space-between;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .wp-sidebar-close {
+    display: none;
+    border: 1px solid rgba(169, 205, 184, 0.35);
+    background: rgba(228, 238, 234, 0.1);
+    color: #E4EEEA;
+    border-radius: 8px;
+    width: 34px;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .wp-sidebar-close:hover {
+    background: rgba(228, 238, 234, 0.2);
   }
 
   .wp-sidebar-brand {
@@ -443,6 +474,9 @@
     margin-left: var(--wp-sidebar-width);
     flex: 1;
     min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
     display: flex;
     flex-direction: column;
   }
@@ -495,6 +529,28 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
+  }
+
+  .wp-sync-btn {
+    padding: 6px 10px;
+    min-height: 34px;
+    flex-shrink: 0;
+  }
+
+  .wp-sync-icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  .wp-sync-btn.syncing .wp-sync-icon {
+    animation: wp-spin 0.9s linear infinite;
+  }
+
+  @keyframes wp-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
   }
 
   .wp-mode-pill {
@@ -525,6 +581,8 @@
     padding: 24px;
     max-width: 1440px;
     width: 100%;
+    min-width: 0;
+    overflow-x: clip;
     margin: 0 auto;
   }
 
@@ -572,12 +630,23 @@
     margin-bottom: 20px;
   }
 
+  .wp-grid-kpi > *,
+  .wp-grid-2 > *,
+  .wp-grid-3 > *,
+  .wp-form-row > *,
+  .wp-form-row-3 > *,
+  .wp-detail-grid > * {
+    min-width: 0;
+  }
+
   .wp-card {
     background: var(--wp-surface);
     border: 1px solid var(--wp-border);
     border-radius: var(--wp-radius);
     box-shadow: var(--wp-shadow-sm);
     margin-bottom: 16px;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .wp-card-header {
@@ -598,6 +667,7 @@
 
   .wp-card-body {
     padding: 20px;
+    min-width: 0;
   }
 
   .wp-kpi-card {
@@ -609,6 +679,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
   }
 
   .wp-kpi-label {
@@ -625,6 +696,8 @@
     font-weight: 800;
     letter-spacing: -0.02em;
     color: var(--wp-text);
+    overflow-wrap: break-word;
+    word-break: break-word;
   }
 
   .wp-kpi-sub {
@@ -762,13 +835,17 @@
     color: var(--wp-danger);
   }
 
+  /* Minimal 16px agar Safari iOS tidak memicu auto-zoom saat fokus input */
   .wp-input, .wp-select, .wp-textarea {
     width: 100%;
-    padding: 9px 12px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 8px 12px;
     border: 1px solid var(--wp-border-strong);
     border-radius: var(--wp-radius-sm);
     font-family: inherit;
-    font-size: 13.5px;
+    font-size: 16px;
+    line-height: 1.4;
     color: var(--wp-text);
     background: var(--wp-surface);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -826,8 +903,14 @@
 
   .wp-select-sm, .wp-input-sm {
     padding: 6px 10px;
-    font-size: 12.5px;
+    font-size: 16px;
     width: auto;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .wp-search-input {
+    min-width: 220px;
   }
 
   .wp-textarea {
@@ -884,7 +967,9 @@
   /* Tables */
   .wp-table-wrap {
     width: 100%;
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .wp-table {
@@ -987,7 +1072,9 @@
     gap: 4px;
     border-bottom: 1px solid var(--wp-border);
     margin-bottom: 18px;
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .wp-tab-btn {
@@ -1244,6 +1331,8 @@
   .wp-detail-item div {
     font-size: 13.5px;
     color: var(--wp-text);
+    overflow-wrap: break-word;
+    word-break: break-word;
   }
 
   /* Responsive */
@@ -1255,13 +1344,131 @@
   @media (max-width: 860px) {
     .wp-auth-wrapper { grid-template-columns: 1fr; }
     .wp-auth-hero { display: none; }
-    .wp-sidebar { transform: translateX(-100%); }
+    .wp-sidebar {
+      width: min(var(--wp-sidebar-width), 85vw);
+      height: 100dvh;
+      max-height: 100dvh;
+      transform: translateX(-100%);
+    }
     .wp-sidebar.open { transform: translateX(0); }
+    .wp-sidebar-close { display: inline-flex; }
+    .wp-sidebar-backdrop { touch-action: none; }
     .wp-sidebar-backdrop.open { display: block; }
     .wp-main-area { margin-left: 0; }
-    .wp-menu-toggle { display: inline-flex; }
+    .wp-menu-toggle { display: inline-flex; flex-shrink: 0; }
+    .wp-topbar {
+      height: auto;
+      min-height: 56px;
+      padding: 10px 14px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .wp-topbar-left { flex: 1 1 auto; min-width: 0; }
+    .wp-page-heading { font-size: 16px; }
+    .wp-topbar-right {
+      width: 100%;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #topbar-year-select {
+      flex: 1 1 150px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .wp-content { padding: 16px 14px; }
     .wp-form-row, .wp-form-row-3, .wp-detail-grid { grid-template-columns: 1fr; }
-    .wp-budget-row-grid { grid-template-columns: 1fr 1fr; }
+    .wp-budget-row-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--wp-border);
+      border-radius: var(--wp-radius-sm);
+      background: var(--wp-surface-subtle);
+    }
+    .wp-budget-row-grid > :nth-child(1),
+    .wp-budget-row-grid > :nth-child(2),
+    .wp-budget-row-grid > :nth-child(5) {
+      grid-column: 1 / -1;
+    }
+    .wp-budget-row-grid > :nth-child(6) {
+      text-align: left !important;
+      align-self: center;
+    }
+    .wp-budget-row-grid > :nth-child(7) {
+      justify-self: end;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .wp-content { padding: 14px 12px; }
+    .wp-section-header {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+    }
+    .wp-section-header > .wp-btn { width: 100%; }
+    .wp-section-title { font-size: 18px; }
+    .wp-card-header, .wp-card-body { padding: 14px; }
+    .wp-toolbar { padding: 12px; }
+    .wp-toolbar-filters {
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .wp-toolbar-filters > *,
+    .wp-search-input {
+      width: 100% !important;
+      min-width: 0 !important;
+    }
+    .wp-table th, .wp-table td {
+      padding: 10px;
+      font-size: 12.5px;
+    }
+    .wp-chart-box { height: 220px; }
+    .wp-modal-overlay { padding: 10px; }
+    .wp-modal {
+      max-height: 92dvh;
+      border-radius: 12px;
+    }
+    .wp-modal-header { padding: 14px 16px; }
+    .wp-modal-header h3 { font-size: 15.5px; }
+    .wp-modal-body {
+      padding: 14px 16px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .wp-modal-footer {
+      padding: 12px 16px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .wp-modal-footer .wp-btn { flex: 1 1 auto; }
+    .wp-budget-total-bar {
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 13px;
+      padding: 10px 12px;
+    }
+    .wp-toast-container {
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      max-width: none;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .wp-grid-kpi { grid-template-columns: 1fr; gap: 12px; }
+    .wp-kpi-card { padding: 14px 16px; }
+    .wp-kpi-value { font-size: 20px; }
+    .wp-auth-panel { padding: 20px 14px; }
+    .wp-auth-card { padding: 22px 18px; }
+    .wp-sync-label { display: none; }
+    .wp-mode-pill { font-size: 11px; padding: 4px 8px; }
+  }
+
+  @media (max-width: 400px) {
+    .wp-demo-grid { grid-template-columns: 1fr; }
   }
 
   @media print {

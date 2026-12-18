@@ -117,6 +117,7 @@
           if (e.target === overlay) closeModal();
         });
       }
+      if (document.body) document.body.classList.add('wp-no-scroll');
       if (typeof opts.onMount === 'function') {
         opts.onMount(root);
       }
@@ -126,6 +127,13 @@
     function closeModal() {
       var root = document.getElementById('wp-modal-root');
       if (root) root.innerHTML = '';
+      var sidebarOpen = document.getElementById('wp-sidebar') && document.getElementById('wp-sidebar').classList.contains('open');
+      if (document.body && !sidebarOpen) {
+        document.body.classList.remove('wp-no-scroll');
+      }
+      if (window.WorkPlan.app && typeof window.WorkPlan.app.flushPendingRerender === 'function') {
+        window.WorkPlan.app.flushPendingRerender();
+      }
     }
 
     function icon(name) {

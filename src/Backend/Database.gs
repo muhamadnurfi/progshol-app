@@ -101,6 +101,57 @@ var Database = (function () {
     }
   }
 
+  function flushSpreadsheetSafe() {
+    try {
+      if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp && typeof SpreadsheetApp.flush === 'function') {
+        SpreadsheetApp.flush();
+      }
+    } catch (e) {}
+  }
+
+  /**
+   * Menghapus baris dengan aman pada Google Sheets yang memiliki frozen header row (baris 1).
+   * Google Sheets menolak deleteRow() jika akan menghapus seluruh baris non-frozen;
+   * pada kondisi tersebut isi baris dikosongkan agar tidak melempar Exception.
+   */
+  function safeDeleteSheetRow(sheet, rowNumber, colCount) {
+    function clearRowValues() {
+      var emptyRow = [];
+      for (var i = 0; i < colCount; i++) emptyRow.push('');
+      sheet.getRange(rowNumber, 1, 1, colCount).setValues([emptyRow]);
+    }
+
+    var canCheckFrozen =
+      typeof sheet.getMaxRows === 'function' && typeof sheet.getFrozenRows === 'function';
+    if (canCheckFrozen) {
+      var maxRows = sheet.getMaxRows();
+      var frozenRows = sheet.getFrozenRows();
+      if (maxRows - 1 <= frozenRows) {
+        clearRowValues();
+        return;
+      }
+    }
+
+    try {
+      sheet.deleteRow(rowNumber);
+    } catch (err) {
+      if (/frozen/i.test(String((err && err.message) || err))) {
+        clearRowValues();
+        return;
+      }
+      throw err;
+    }
+  }
+
+  function invalidateTransactionalCache() {
+    var names = Schema.getAllTableNames();
+    for (var i = 0; i < names.length; i++) {
+      if (!MASTER_TABLES[names[i]]) {
+        invalidateCache(names[i]);
+      }
+    }
+  }
+
   /**
    * Menjalankan callback dengan LockService (re-entrant agar transaksi bertingkat tidak deadlock).
    * @param {Function} fn
@@ -362,6 +413,7 @@ var Database = (function () {
 
       var startRow = Math.max(2, raw.sheet.getLastRow() + 1);
       raw.sheet.getRange(startRow, 1, matrix.length, raw.headers.length).setValues(matrix);
+      flushSpreadsheetSafe();
       invalidateCache(sheetName);
       return cloneRows(preparedList);
     });
@@ -451,6 +503,7 @@ var Database = (function () {
 
       var updatedRow = toOrderedRowByHeaders(afterObj, headers);
       sheet.getRange(targetRowNumber, 1, 1, headers.length).setValues([updatedRow]);
+      flushSpreadsheetSafe();
       invalidateCache(sheetName);
 
       return {
@@ -495,7 +548,8 @@ var Database = (function () {
       for (var r = 1; r < matrix.length; r++) {
         if (Utils.cleanString(matrix[r][pkIdx]) === targetId) {
           var deleted = Schema.fromRowArray(sheetName, matrix[r], headers);
-          sheet.deleteRow(r + 1);
+          safeDeleteSheetRow(sheet, r + 1, headers.length);
+          flushSpreadsheetSafe();
           invalidateCache(sheetName);
           return deleted;
         }
@@ -539,10 +593,11 @@ var Database = (function () {
 
       // Hapus dari baris terbesar ke terkecil
       for (var i = rowsToDelete.length - 1; i >= 0; i--) {
-        sheet.deleteRow(rowsToDelete[i]);
+        safeDeleteSheetRow(sheet, rowsToDelete[i], headers.length);
       }
 
       if (rowsToDelete.length > 0) {
+        flushSpreadsheetSafe();
         invalidateCache(sheetName);
       }
       return rowsToDelete.length;
@@ -572,6 +627,7 @@ var Database = (function () {
     deleteById: deleteById,
     deleteWhere: deleteWhere,
     clearCache: invalidateCache,
+    clearTransactionalCache: invalidateTransactionalCache,
     resetConnection: resetConnection
   };
 })();

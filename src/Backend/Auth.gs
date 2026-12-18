@@ -9,6 +9,8 @@
  */
 var Auth = (function () {
   var SESSION_PREFIX = 'PROGSHOL_SESS_V1_';
+  var PERSISTENT_SESSIONS_PROP = 'PROGSHOL_SESSIONS_MAP_V1';
+  var MAX_PERSISTENT_SESSIONS = 40;
   var MIN_PASSWORD_LENGTH = 8;
   var memorySessions = {};
 
@@ -21,6 +23,57 @@ var Auth = (function () {
     return null;
   }
 
+  function getScriptPropsSafe() {
+    try {
+      if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+        return PropertiesService.getScriptProperties();
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function readPersistentMap() {
+    var props = getScriptPropsSafe();
+    if (!props) return {};
+    try {
+      var raw = props.getProperty(PERSISTENT_SESSIONS_PROP);
+      if (!raw) return {};
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writePersistentMap(map) {
+    var props = getScriptPropsSafe();
+    if (!props) return;
+    var nowMs = Date.now();
+    var pruned = {};
+    var entries = [];
+    var keys = Object.keys(map || {});
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var s = map[k];
+      if (!s || !s.userId) continue;
+      if (s.expiresAtMs && nowMs > s.expiresAtMs) continue;
+      entries.push({ key: k, sess: s });
+    }
+    // Batasi jumlah entri agar ukuran ScriptProperty tetap jauh di bawah limit 9 KB GAS
+    entries.sort(function (a, b) {
+      return (b.sess.expiresAtMs || 0) - (a.sess.expiresAtMs || 0);
+    });
+    if (entries.length > MAX_PERSISTENT_SESSIONS) {
+      entries = entries.slice(0, MAX_PERSISTENT_SESSIONS);
+    }
+    for (var j = 0; j < entries.length; j++) {
+      pruned[entries[j].key] = entries[j].sess;
+    }
+    try {
+      props.setProperty(PERSISTENT_SESSIONS_PROP, JSON.stringify(pruned));
+    } catch (e) {}
+  }
+
   function generateSessionToken() {
     return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   }
@@ -29,10 +82,21 @@ var Auth = (function () {
     var key = SESSION_PREFIX + token;
     var serialized = JSON.stringify(sessionObj);
     memorySessions[key] = serialized;
+
     var cache = getSessionCacheSafe();
     if (cache) {
       try { cache.put(key, serialized, ttlSeconds); } catch (e) {}
     }
+
+    // Simpan juga di ScriptProperties agar sesi tidak hilang jika CacheService melakukan eviction
+    Database.withLock(function () {
+      var map = readPersistentMap();
+      map[token] = {
+        userId: sessionObj.userId,
+        expiresAtMs: sessionObj.expiresAtMs
+      };
+      writePersistentMap(map);
+    });
   }
 
   function readSession(token) {
@@ -48,18 +112,36 @@ var Auth = (function () {
     if (!raw && memorySessions[key]) {
       raw = memorySessions[key];
     }
-    if (!raw) return null;
 
-    try {
-      var parsed = JSON.parse(raw);
-      if (parsed.expiresAtMs && Date.now() > parsed.expiresAtMs) {
-        removeSession(cleanToken);
-        return null;
+    var parsed = null;
+    if (raw) {
+      try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+    }
+
+    // Fallback ke ScriptProperties jika CacheService ter-evict (mencegah auto-logout saat reload!)
+    if (!parsed) {
+      var map = readPersistentMap();
+      if (map[cleanToken]) {
+        parsed = map[cleanToken];
+        // Re-hydrate kembali ke CacheService agar panggilan berikutnya cepat
+        var remainingSec = Math.floor(((parsed.expiresAtMs || 0) - Date.now()) / 1000);
+        if (remainingSec > 5) {
+          var reSerialized = JSON.stringify(parsed);
+          memorySessions[key] = reSerialized;
+          if (cache) {
+            try { cache.put(key, reSerialized, Math.min(remainingSec, 21600)); } catch (e) {}
+          }
+        }
       }
-      return parsed;
-    } catch (e) {
+    }
+
+    if (!parsed) return null;
+
+    if (parsed.expiresAtMs && Date.now() > parsed.expiresAtMs) {
+      removeSession(cleanToken);
       return null;
     }
+    return parsed;
   }
 
   function removeSession(token) {
@@ -71,6 +153,15 @@ var Auth = (function () {
     if (cache) {
       try { cache.remove(key); } catch (e) {}
     }
+    try {
+      Database.withLock(function () {
+        var map = readPersistentMap();
+        if (map[cleanToken]) {
+          delete map[cleanToken];
+          writePersistentMap(map);
+        }
+      });
+    } catch (e) {}
   }
 
   /**

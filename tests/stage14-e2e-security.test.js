@@ -17,13 +17,29 @@ function createFullSystemEnv() {
 
   function makeSheet(name) {
     const rows = [];
+    let frozenRows = 0;
     return {
       _rows: rows,
       getName: () => name,
-      getLastRow: () => rows.length,
+      getLastRow: () => {
+        for (let i = rows.length - 1; i >= 0; i--) {
+          if (rows[i] && rows[i].some((v) => v !== '' && v !== null && v !== undefined)) {
+            return i + 1;
+          }
+        }
+        return 0;
+      },
+      getMaxRows: () => Math.max(rows.length, frozenRows + 1),
       getLastColumn: () => rows.reduce((m, r) => Math.max(m, r.length), 0),
-      setFrozenRows: () => {},
-      deleteRow: (rowNum) => rows.splice(rowNum - 1, 1),
+      getFrozenRows: () => frozenRows,
+      setFrozenRows: (n) => { frozenRows = Number(n) || 0; },
+      deleteRow: (rowNum) => {
+        const maxRows = Math.max(rows.length, frozenRows + 1);
+        if (frozenRows > 0 && maxRows - 1 <= frozenRows) {
+          throw new Error('Sorry, it is not possible to delete all non-frozen rows.');
+        }
+        rows.splice(rowNum - 1, 1);
+      },
       getRange: (startRow, startCol, numRows, numCols) => ({
         getValues: () => {
           const out = [];
@@ -214,7 +230,7 @@ function createFullSystemEnv() {
     vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), ctx, { filename: rel });
   }
 
-  return { ctx };
+  return { ctx, cacheStore, props };
 }
 
 test('E2E Lengkap (18 Acceptance Criteria PRD Bagian 12): Setup -> Seed -> Siklus Program -> Evaluasi -> Laporan -> Audit', () => {
@@ -509,4 +525,162 @@ test('Regresi GAS Date Serialization: objek Date dari Google Sheets dinormalisas
   assert.ok(login.data.bootstrap);
   assert.equal(typeof login.data.bootstrap.workYears[0].start_date, 'string');
   assert.equal(login.data.bootstrap.divisions.length, 5);
+});
+
+test('Regresi 1a: Session login tetap valid saat CacheService ter-evict (reload tidak auto-logout) dan berakhir saat logout', () => {
+  const { ctx, cacheStore } = createFullSystemEnv();
+  vm.runInContext('setupProgsholDatabase({ skipDrive: true })', ctx);
+  const seed = vm.runInContext('seedProgsholData({ year: 2026 })', ctx);
+
+  const login = vm.runInContext(
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' })`,
+    ctx
+  );
+  assert.equal(login.ok, true);
+  const token = login.data.token;
+
+  // Simulasikan eviction CacheService + cold-start runtime GAS (memorySessions kosong)
+  cacheStore.clear();
+  vm.runInContext(
+    fs.readFileSync(path.join(ROOT, 'src/Backend/Auth.gs'), 'utf8'),
+    ctx,
+    { filename: 'src/Backend/Auth.gs' }
+  );
+  vm.runInContext('Auth.registerRoutes(ApiRouter)', ctx);
+
+  // Sesi harus tetap dipulihkan dari ScriptProperties tanpa auto-logout
+  const restored = vm.runInContext(`apiDispatch('app.bootstrap', { fresh: true }, '${token}')`, ctx);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.data.user.email, 'owner.pribadi@gmail.com');
+
+  // Logout eksplisit harus menghapus sesi di CacheService dan ScriptProperties
+  const out = vm.runInContext(`apiDispatch('auth.logout', {}, '${token}')`, ctx);
+  assert.equal(out.ok, true);
+  const afterOut = vm.runInContext(`apiDispatch('app.bootstrap', { fresh: true }, '${token}')`, ctx);
+  assert.equal(afterOut.ok, false);
+  assert.equal(afterOut.error.code, 'UNAUTHORIZED');
+});
+
+test('Regresi 1b: Persetujuan Keimaman langsung tersinkron ke User Divisi melalui app.bootstrap({ fresh: true })', () => {
+  const { ctx } = createFullSystemEnv();
+  vm.runInContext('setupProgsholDatabase({ skipDrive: true })', ctx);
+  const seed = vm.runInContext('seedProgsholData({ year: 2026 })', ctx);
+
+  const admToken = vm.runInContext(
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' }).data.token`,
+    ctx
+  );
+  vm.runInContext(
+    `apiDispatch('users.create', { full_name: 'Keimaman', email: 'k@progshol.org', password: 'Password123!', role_code: 'KEIMAMAN' }, '${admToken}')`,
+    ctx
+  );
+  vm.runInContext(
+    `apiDispatch('users.create', { full_name: 'Divisi Penerobos', email: 'p@progshol.org', password: 'Password123!', role_code: 'USER_DIVISI', division_id: 'DIV-PENEROBOS' }, '${admToken}')`,
+    ctx
+  );
+
+  const kToken = vm.runInContext("apiDispatch('auth.login', { email: 'k@progshol.org', password: 'Password123!' }).data.token", ctx);
+  const pToken = vm.runInContext("apiDispatch('auth.login', { email: 'p@progshol.org', password: 'Password123!' }).data.token", ctx);
+
+  // User Divisi mengajukan program
+  const created = vm.runInContext(
+    `apiDispatch('programs.create', {
+      name: 'Kajian Sinkronisasi',
+      description: 'Uji sinkronisasi real-time',
+      start_date: '2026-07-01',
+      end_date: '2026-07-10',
+      pic_name: 'Divisi Penerobos',
+      budgets: [{ item_name: 'Konsumsi', quantity: 10, unit: 'paket', unit_price: 25000 }],
+      submitNow: true
+    }, '${pToken}')`,
+    ctx
+  );
+  assert.equal(created.ok, true);
+  const prgId = created.data.id;
+
+  // Bootstrap awal User Divisi -> Diajukan
+  const beforeSync = vm.runInContext(`apiDispatch('app.bootstrap', { fresh: true }, '${pToken}')`, ctx);
+  assert.equal(beforeSync.data.programs.find((p) => p.id === prgId).status, 'Diajukan');
+
+  // Keimaman menyetujui program
+  const approved = vm.runInContext(
+    `apiDispatch('approvals.decide', { program_id: '${prgId}', decision: 'Disetujui', note: 'Disetujui' }, '${kToken}')`,
+    ctx
+  );
+  assert.equal(approved.ok, true);
+
+  // User Divisi melakukan sinkronisasi bootstrap fresh -> langsung melihat status Disetujui
+  const afterSync = vm.runInContext(`apiDispatch('app.bootstrap', { fresh: true }, '${pToken}')`, ctx);
+  assert.equal(afterSync.ok, true);
+  const syncedPrg = afterSync.data.programs.find((p) => p.id === prgId);
+  assert.equal(syncedPrg.status, 'Disetujui');
+  assert.equal(syncedPrg.approved_budget_total, 250000);
+});
+
+test('Regresi 2: Update Program Draft pada sheet dengan frozen header row berhasil, mempertahankan ID, dan tidak membuat duplikat', () => {
+  const { ctx } = createFullSystemEnv();
+  vm.runInContext('setupProgsholDatabase({ skipDrive: true })', ctx);
+  const seed = vm.runInContext('seedProgsholData({ year: 2026 })', ctx);
+
+  const admToken = vm.runInContext(
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' }).data.token`,
+    ctx
+  );
+  vm.runInContext(
+    `apiDispatch('users.create', { full_name: 'Pengurus PPG', email: 'ppg@progshol.org', password: 'Password123!', role_code: 'USER_DIVISI', division_id: 'DIV-PPG' }, '${admToken}')`,
+    ctx
+  );
+  const ppgToken = vm.runInContext("apiDispatch('auth.login', { email: 'ppg@progshol.org', password: 'Password123!' }).data.token", ctx);
+
+  // Buat 1 program Draft dengan tepat 1 supporting div, 1 member, 1 budget (menguji batas frozen row = 1, maxRows = 2)
+  const draft = vm.runInContext(
+    `apiDispatch('programs.create', {
+      name: 'Draft Awal PPG',
+      description: 'Deskripsi awal',
+      start_date: '2026-08-01',
+      end_date: '2026-08-15',
+      pic_name: 'Pengurus PPG',
+      supporting_division_ids: ['DIV-PENEROBOS'],
+      members: ['Anggota A'],
+      budgets: [{ item_name: 'Snack', description: 'Awal', quantity: 10, unit: 'kotak', unit_price: 10000 }],
+      submitNow: false
+    }, '${ppgToken}')`,
+    ctx
+  );
+  assert.equal(draft.ok, true);
+  const draftId = draft.data.id;
+  assert.equal(draft.data.status, 'Draft');
+
+  // Update Draft (termasuk format tanggal ISO & perubahan komponen anggaran)
+  const updated = vm.runInContext(
+    `apiDispatch('programs.update', {
+      id: '${draftId}',
+      name: 'Draft PPG Diperbarui',
+      description: 'Deskripsi setelah revisi draft',
+      start_date: '2026-08-05T00:00:00.000Z',
+      end_date: '2026-08-20',
+      pic_name: 'Nurul Aini',
+      supporting_division_ids: ['DIV-MUDA-MUDI'],
+      members: ['Anggota B', 'Anggota C'],
+      budgets: [
+        { item_name: 'Snack Baru', description: 'Revisi', quantity: 20, unit: 'kotak', unit_price: 15000 },
+        { item_name: 'Perlengkapan', description: 'ATK', quantity: 1, unit: 'paket', unit_price: 200000 }
+      ],
+      submitNow: false
+    }, '${ppgToken}')`,
+    ctx
+  );
+  assert.equal(updated.ok, true, updated.error ? updated.error.message : '');
+  assert.equal(updated.data.id, draftId, 'ID program tidak boleh berubah saat update Draft');
+  assert.equal(updated.data.status, 'Draft');
+  assert.equal(updated.data.name, 'Draft PPG Diperbarui');
+  assert.equal(updated.data.start_date, '2026-08-05');
+  assert.equal(updated.data.proposed_budget_total, 500000);
+  assert.equal(updated.data.budgets.length, 2);
+
+  // Verifikasi tidak ada record duplikat di Google Sheets
+  const allPrograms = vm.runInContext("Database.getAll('programs', { bypassCache: true })", ctx);
+  assert.equal(allPrograms.length, 1);
+  assert.equal(allPrograms[0].id, draftId);
+  assert.equal(allPrograms[0].name, 'Draft PPG Diperbarui');
 });

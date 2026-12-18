@@ -389,10 +389,12 @@
 
           wrap.querySelectorAll('input').forEach(function (inp) {
             inp.addEventListener('input', function () {
-              var idx = Number(inp.parentNode.getAttribute('data-idx'));
+              var rowEl = inp.closest('[data-idx]');
+              if (!rowEl) return;
+              var idx = Number(rowEl.getAttribute('data-idx'));
               var f = inp.getAttribute('data-f');
               draftItems[idx][f] = (f === 'qty' || f === 'unitPrice') ? Number(inp.value) || 0 : inp.value;
-              wrap.querySelector('[data-rsub="' + idx + '"]').textContent = ui.formatRupiah(draftItems[idx].qty * draftItems[idx].unitPrice);
+              wrap.querySelector('[data-rsub="' + idx + '"]').textContent = ui.formatRupiah((Number(draftItems[idx].qty) || 0) * (Number(draftItems[idx].unitPrice) || 0));
               document.getElementById('rev-new-total').textContent = ui.formatRupiah(store.calcBudgetTotal(draftItems));
             });
           });

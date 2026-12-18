@@ -125,8 +125,13 @@ function checkSystemHealth() {
  * @param {Object} actor Public user terverifikasi dari Auth.verifySession()
  * @returns {Object}
  */
-function buildAppBootstrap(actor) {
+function buildAppBootstrap(actor, options) {
   Authorization.requireAuth(actor);
+  var opts = options || {};
+  if (opts.fresh) {
+    // Pastikan data selalu sesuai kondisi terbaru di Google Sheets (termasuk perubahan dari user lain / edit langsung Sheet)
+    Database.clearTransactionalCache();
+  }
 
   var workYears = UserService.listWorkYears(actor);
   var divisions = UserService.listDivisions(actor);
@@ -273,8 +278,10 @@ function ensureRoutesRegistered() {
 
   ApiRouter.register('app.bootstrap', {
     isPublic: false,
-    handler: function (_payload, ctx) {
-      return buildAppBootstrap(ctx.user);
+    handler: function (payload, ctx) {
+      return buildAppBootstrap(ctx.user, {
+        fresh: Boolean(payload && payload.fresh)
+      });
     }
   });
 

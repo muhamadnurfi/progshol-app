@@ -97,50 +97,51 @@ var ProgramService = (function () {
       throw Response.createError(Response.CODES.VALIDATION_ERROR, 'ID program wajib diisi.');
     }
 
-    var existing = ProgramRepository.findById(programId);
-    if (!existing) {
-      throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
-    }
-
-    Authorization.requireCanManageProgram(actor, existing);
-    ProgramValidation.requireEditableStatus(existing);
-
     var submitNow = Boolean(data.submitNow);
     if (submitNow) {
       Authorization.requirePermission(actor, 'programs.submit');
     }
 
-    // Gabungkan field yang tidak dikirim dengan data eksisting agar update parsial tetap aman
-    var mergedPayload = {
-      work_year_id: data.work_year_id !== undefined ? data.work_year_id : existing.work_year_id,
-      division_id: data.division_id !== undefined ? data.division_id : existing.division_id,
-      name: data.name !== undefined ? data.name : existing.name,
-      description: data.description !== undefined ? data.description : existing.description,
-      objective: data.objective !== undefined ? data.objective : existing.objective,
-      start_date: data.start_date !== undefined ? data.start_date : (data.startDate !== undefined ? data.startDate : existing.start_date),
-      end_date: data.end_date !== undefined ? data.end_date : (data.endDate !== undefined ? data.endDate : existing.end_date),
-      pic_user_id: data.pic_user_id !== undefined ? data.pic_user_id : existing.pic_user_id,
-      pic_name: data.pic_name !== undefined ? data.pic_name : (data.picName !== undefined ? data.picName : existing.pic_name),
-      target_audience: data.target_audience !== undefined ? data.target_audience : existing.target_audience,
-      expected_output: data.expected_output !== undefined ? data.expected_output : existing.expected_output,
-      supporting_division_ids: data.supporting_division_ids !== undefined ? data.supporting_division_ids : data.supportingDivisionIds,
-      members: data.members,
-      budgets: data.budgets,
-      submitNow: submitNow
-    };
-
-    // Jika budgets tidak dikirim saat update, gunakan komponen anggaran eksisting untuk validasi & total
-    if (mergedPayload.budgets === undefined) {
-      mergedPayload.budgets = Database.findWhere(Schema.SHEETS.PROGRAM_BUDGETS, function (b) {
-        return b.program_id === programId && Utils.toBoolean(b.is_active);
-      });
-    }
-
-    var validated = ProgramValidation.validateProgramInput(mergedPayload, actor, { requireBudgets: submitNow });
-    var nextStatus = submitNow ? Config.PROGRAM_STATUS.DIAJUKAN : existing.status;
-    var now = Utils.nowIso();
-
     Database.withLock(function () {
+      // Baca langsung dari Google Sheets (bypassCache) agar validasi & update selalu memakai data terkini
+      var existing = Database.findById(Schema.SHEETS.PROGRAMS, programId, { bypassCache: true });
+      if (!existing) {
+        throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
+      }
+
+      Authorization.requireCanManageProgram(actor, existing);
+      ProgramValidation.requireEditableStatus(existing);
+
+      // Gabungkan field yang tidak dikirim dengan data eksisting agar update parsial tetap aman
+      var mergedPayload = {
+        work_year_id: data.work_year_id !== undefined ? data.work_year_id : existing.work_year_id,
+        division_id: data.division_id !== undefined ? data.division_id : existing.division_id,
+        name: data.name !== undefined ? data.name : existing.name,
+        description: data.description !== undefined ? data.description : existing.description,
+        objective: data.objective !== undefined ? data.objective : existing.objective,
+        start_date: data.start_date !== undefined ? data.start_date : (data.startDate !== undefined ? data.startDate : existing.start_date),
+        end_date: data.end_date !== undefined ? data.end_date : (data.endDate !== undefined ? data.endDate : existing.end_date),
+        pic_user_id: data.pic_user_id !== undefined ? data.pic_user_id : existing.pic_user_id,
+        pic_name: data.pic_name !== undefined ? data.pic_name : (data.picName !== undefined ? data.picName : existing.pic_name),
+        target_audience: data.target_audience !== undefined ? data.target_audience : existing.target_audience,
+        expected_output: data.expected_output !== undefined ? data.expected_output : existing.expected_output,
+        supporting_division_ids: data.supporting_division_ids !== undefined ? data.supporting_division_ids : data.supportingDivisionIds,
+        members: data.members,
+        budgets: data.budgets,
+        submitNow: submitNow
+      };
+
+      // Jika budgets tidak dikirim saat update, gunakan komponen anggaran eksisting untuk validasi & total
+      if (mergedPayload.budgets === undefined) {
+        mergedPayload.budgets = Database.findWhere(Schema.SHEETS.PROGRAM_BUDGETS, function (b) {
+          return b.program_id === programId && Utils.toBoolean(b.is_active);
+        }, { bypassCache: true });
+      }
+
+      var validated = ProgramValidation.validateProgramInput(mergedPayload, actor, { requireBudgets: submitNow });
+      var nextStatus = submitNow ? Config.PROGRAM_STATUS.DIAJUKAN : existing.status;
+      var now = Utils.nowIso();
+
       var patch = Object.assign({}, validated.program, {
         status: nextStatus
       });

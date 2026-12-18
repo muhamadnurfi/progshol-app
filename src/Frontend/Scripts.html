@@ -7,23 +7,66 @@
    */
   window.WorkPlan = window.WorkPlan || {};
 
+  var tokenStorage = {
+    KEY: 'wp_session_token',
+    ROUTE_KEY: 'wp_last_route',
+    YEAR_KEY: 'wp_last_year',
+    get: function () {
+      var val = '';
+      try { val = localStorage.getItem(this.KEY) || ''; } catch (e) {}
+      if (!val) {
+        try { val = sessionStorage.getItem(this.KEY) || ''; } catch (e) {}
+      }
+      return val;
+    },
+    set: function (token) {
+      if (!token) return;
+      try { localStorage.setItem(this.KEY, token); } catch (e) {}
+      try { sessionStorage.setItem(this.KEY, token); } catch (e) {}
+    },
+    clear: function () {
+      try { localStorage.removeItem(this.KEY); } catch (e) {}
+      try { sessionStorage.removeItem(this.KEY); } catch (e) {}
+    },
+    getRoute: function () {
+      try { return sessionStorage.getItem(this.ROUTE_KEY) || ''; } catch (e) { return ''; }
+    },
+    setRoute: function (route) {
+      try { if (route) sessionStorage.setItem(this.ROUTE_KEY, route); } catch (e) {}
+    },
+    clearRoute: function () {
+      try { sessionStorage.removeItem(this.ROUTE_KEY); } catch (e) {}
+    },
+    getYear: function () {
+      try { return sessionStorage.getItem(this.YEAR_KEY) || ''; } catch (e) { return ''; }
+    },
+    setYear: function (yearId) {
+      try { if (yearId) sessionStorage.setItem(this.YEAR_KEY, yearId); } catch (e) {}
+    }
+  };
+
   window.WorkPlan.api = {
     isGasRuntime: function () {
       return typeof google !== 'undefined' && google.script && google.script.run;
     },
-    call: function (action, payload) {
-      var token = '';
-      try { token = sessionStorage.getItem('wp_session_token') || ''; } catch (e) {}
+    call: function (action, payload, options) {
+      var opts = options || {};
+      var silent = Boolean(opts.silent);
+      var token = tokenStorage.get();
 
       return new Promise(function (resolve, reject) {
         if (!window.WorkPlan.api.isGasRuntime()) {
           reject(new Error('Mode Preview lokal aktif (menggunakan Mock Data).'));
           return;
         }
-        window.WorkPlan.ui.setLoading(true);
+        if (!silent) {
+          window.WorkPlan.ui.setLoading(true);
+        }
         google.script.run
           .withSuccessHandler(function (res) {
-            window.WorkPlan.ui.setLoading(false);
+            if (!silent) {
+              window.WorkPlan.ui.setLoading(false);
+            }
             if (res && res.ok) {
               resolve(res.data);
             } else {
@@ -40,7 +83,9 @@
             }
           })
           .withFailureHandler(function (err) {
-            window.WorkPlan.ui.setLoading(false);
+            if (!silent) {
+              window.WorkPlan.ui.setLoading(false);
+            }
             reject(err || new Error('Gagal menghubungi server Google Apps Script.'));
           })
           .apiDispatch(action, payload || {}, token);
@@ -54,6 +99,13 @@
       route: 'dashboard',
       workYearId: 'WY-2026'
     };
+    var AUTO_SYNC_INTERVAL_MS = 15000;
+    var MIN_BG_SYNC_GAP_MS = 5000;
+    var autoSyncTimer = null;
+    var syncInFlight = null;
+    var lastSyncAt = 0;
+    var lastDataSignature = '';
+    var pendingSilentRerender = false;
 
     /**
      * Struktur Navigasi per Role sesuai PRD Bagian 8.
@@ -256,11 +308,84 @@
       }
     }
 
+    function computeDataSignature() {
+      var d = window.WorkPlan.mockStore && window.WorkPlan.mockStore.data;
+      if (!d) return '';
+      try {
+        return JSON.stringify({
+          wy: d.workYears,
+          dv: d.divisions,
+          pr: d.programs,
+          ap: d.approvals,
+          br: d.budgetReviews,
+          bv: d.budgetRevisions,
+          tx: d.transactions,
+          pl: d.progressLogs,
+          ev: d.evaluations,
+          us: d.users,
+          au: (d.auditLogs || []).slice(0, 20)
+        });
+      } catch (e) {
+        return String(Date.now());
+      }
+    }
+
+    function isUserEditingInPage() {
+      var active = document.activeElement;
+      if (!active) return false;
+      var tag = (active.tagName || '').toUpperCase();
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return false;
+      var content = document.getElementById('wp-page-content');
+      return Boolean(content && content.contains(active));
+    }
+
+    function setSyncButtonBusy(isBusy) {
+      var btn = document.getElementById('btn-sync-data');
+      if (!btn) return;
+      btn.disabled = Boolean(isBusy);
+      btn.classList.toggle('syncing', Boolean(isBusy));
+    }
+
+    function flushPendingRerender() {
+      if (!pendingSilentRerender || !state.user) return;
+      if (document.getElementById('wp-active-modal')) return;
+      pendingSilentRerender = false;
+      rerender();
+    }
+
+    function stopAutoSync() {
+      if (autoSyncTimer) {
+        clearInterval(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+    }
+
+    function startAutoSync() {
+      stopAutoSync();
+      if (!window.WorkPlan.api.isGasRuntime()) return;
+      autoSyncTimer = setInterval(function () {
+        if (!state.user) return;
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        if (document.getElementById('wp-active-modal')) return;
+        if (syncInFlight) return;
+        refreshFromServer({ fresh: true, silent: true }).catch(function () {});
+      }, AUTO_SYNC_INTERVAL_MS);
+    }
+
+    function triggerBackgroundSyncIfStale() {
+      if (!window.WorkPlan.api.isGasRuntime() || !state.user) return;
+      if (document.getElementById('wp-active-modal')) return;
+      if (Date.now() - lastSyncAt < MIN_BG_SYNC_GAP_MS) return;
+      refreshFromServer({ fresh: true, silent: true }).catch(function () {});
+    }
+
     function navigate(routeId) {
       state.route = routeId;
+      tokenStorage.setRoute(routeId);
       renderSidebar();
       renderCurrentPage();
       if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'instant' });
+      triggerBackgroundSyncIfStale();
     }
 
     function rerender() {
@@ -269,19 +394,64 @@
       renderCurrentPage();
     }
 
-    function refreshFromServer() {
+    function refreshFromServer(options) {
+      var opts = options || {};
+      var silent = Boolean(opts.silent);
+      var fresh = opts.fresh !== false;
+
       if (!window.WorkPlan.api.isGasRuntime()) {
         rerender();
-        return Promise.resolve();
+        return Promise.resolve(state.user);
       }
-      return window.WorkPlan.api.call('app.bootstrap', {}).then(function (data) {
-        var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(data);
-        if (hydratedUser) {
-          state.user = hydratedUser;
-        }
-        rerender();
-        return hydratedUser;
-      });
+
+      // Hindari request sinkronisasi tumpang tindih
+      if (syncInFlight) {
+        if (silent) return syncInFlight;
+        return syncInFlight.then(function () {
+          return refreshFromServer({ fresh: fresh, silent: false });
+        });
+      }
+
+      if (!silent) {
+        setSyncButtonBusy(true);
+      }
+
+      var req = window.WorkPlan.api
+        .call('app.bootstrap', { fresh: fresh }, { silent: silent })
+        .then(function (data) {
+          var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(data);
+          if (hydratedUser) {
+            state.user = hydratedUser;
+          }
+          lastSyncAt = Date.now();
+          var nextSig = computeDataSignature();
+          var hasChanged = nextSig !== lastDataSignature;
+          lastDataSignature = nextSig;
+
+          if (!silent) {
+            pendingSilentRerender = false;
+            rerender();
+          } else if (hasChanged) {
+            if (document.getElementById('wp-active-modal') || isUserEditingInPage()) {
+              pendingSilentRerender = true;
+              renderSidebar();
+            } else {
+              rerender();
+            }
+          }
+          return hydratedUser;
+        })
+        .finally(function () {
+          if (syncInFlight === req) {
+            syncInFlight = null;
+          }
+          if (!silent) {
+            setSyncButtonBusy(false);
+          }
+        });
+
+      syncInFlight = req;
+      return req;
     }
 
     function showAppShell() {
@@ -295,8 +465,15 @@
     }
 
     function handleSessionExpired() {
+      stopAutoSync();
       state.user = null;
-      try { sessionStorage.removeItem('wp_session_token'); } catch (e) {}
+      pendingSilentRerender = false;
+      tokenStorage.clear();
+      tokenStorage.clearRoute();
+      closeMobileSidebar();
+      if (window.WorkPlan.ui && window.WorkPlan.ui.closeModal) {
+        window.WorkPlan.ui.closeModal();
+      }
       showLoginScreen();
       window.WorkPlan.ui.toast('Sesi berakhir. Silakan login kembali.', 'warning');
     }
@@ -312,15 +489,18 @@
       return window.WorkPlan.api
         .call('auth.login', { email: email, password: password, includeBootstrap: true })
         .then(function (res) {
-          try { sessionStorage.setItem('wp_session_token', res.token); } catch (e) {}
+          tokenStorage.set(res.token);
           state.route = 'dashboard';
+          tokenStorage.setRoute('dashboard');
           if (res.bootstrap) {
             var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(res.bootstrap);
             if (hydratedUser) state.user = hydratedUser;
+            lastSyncAt = Date.now();
+            lastDataSignature = computeDataSignature();
             rerender();
             return hydratedUser;
           }
-          return refreshFromServer();
+          return refreshFromServer({ fresh: true });
         })
         .then(function (user) {
           if (submitBtn) {
@@ -328,6 +508,7 @@
             submitBtn.textContent = 'Masuk Aplikasi';
           }
           showAppShell();
+          startAutoSync();
           ui.toast('Selamat datang, ' + user.name + ' (' + user.roleLabel + ').', 'success');
           if (user && user.mustChangePassword) {
             ui.openChangePasswordModal(true);
@@ -359,6 +540,7 @@
 
       state.user = user;
       state.route = 'dashboard';
+      try { localStorage.setItem('wp_demo_email', user.email); } catch (e) {}
       try { sessionStorage.setItem('wp_demo_email', user.email); } catch (e) {}
 
       showAppShell();
@@ -367,10 +549,15 @@
     }
 
     function logout() {
+      stopAutoSync();
+      pendingSilentRerender = false;
+      closeMobileSidebar();
       if (window.WorkPlan.api.isGasRuntime()) {
-        window.WorkPlan.api.call('auth.logout', {}).catch(function () {});
-        try { sessionStorage.removeItem('wp_session_token'); } catch (e) {}
+        window.WorkPlan.api.call('auth.logout', {}, { silent: true }).catch(function () {});
+        tokenStorage.clear();
+        tokenStorage.clearRoute();
       } else {
+        try { localStorage.removeItem('wp_demo_email'); } catch (e) {}
         try { sessionStorage.removeItem('wp_demo_email'); } catch (e) {}
       }
       state.user = null;
@@ -379,13 +566,21 @@
     }
 
     function openMobileSidebar() {
-      document.getElementById('wp-sidebar').classList.add('open');
-      document.getElementById('sidebar-backdrop').classList.add('open');
+      var sidebar = document.getElementById('wp-sidebar');
+      var backdrop = document.getElementById('sidebar-backdrop');
+      if (sidebar) sidebar.classList.add('open');
+      if (backdrop) backdrop.classList.add('open');
+      if (document.body) document.body.classList.add('wp-no-scroll');
     }
 
     function closeMobileSidebar() {
-      document.getElementById('wp-sidebar').classList.remove('open');
-      document.getElementById('sidebar-backdrop').classList.remove('open');
+      var sidebar = document.getElementById('wp-sidebar');
+      var backdrop = document.getElementById('sidebar-backdrop');
+      if (sidebar) sidebar.classList.remove('open');
+      if (backdrop) backdrop.classList.remove('open');
+      if (document.body && !document.getElementById('wp-active-modal')) {
+        document.body.classList.remove('wp-no-scroll');
+      }
     }
 
     function init() {
@@ -406,7 +601,7 @@
         var modePill = document.getElementById('preview-mode-pill');
         if (modePill) {
           modePill.classList.add('live');
-          modePill.innerHTML = '<span class="wp-mode-dot"></span> Terhubung Google Sheets';
+          modePill.innerHTML = '<span class="wp-mode-dot"></span> <span class="wp-mode-text">Google Sheets</span>';
           modePill.title = 'Aplikasi terhubung langsung ke Google Sheets & Google Drive';
         }
       }
@@ -445,7 +640,29 @@
       if (yearSel) {
         yearSel.addEventListener('change', function () {
           state.workYearId = yearSel.value;
+          tokenStorage.setYear(yearSel.value);
           rerender();
+          triggerBackgroundSyncIfStale();
+        });
+      }
+
+      var syncBtn = document.getElementById('btn-sync-data');
+      if (syncBtn) {
+        syncBtn.addEventListener('click', function () {
+          if (!isLive) {
+            rerender();
+            window.WorkPlan.ui.toast('Tampilan diperbarui (Mode Preview lokal).', 'info');
+            return;
+          }
+          refreshFromServer({ fresh: true })
+            .then(function () {
+              window.WorkPlan.ui.toast('Data berhasil disinkronkan dengan Google Sheets.', 'success');
+            })
+            .catch(function (err) {
+              if (!err || err.code !== 'UNAUTHORIZED') {
+                window.WorkPlan.ui.toast((err && err.message) || 'Gagal menyinkronkan data.', 'error');
+              }
+            });
         });
       }
 
@@ -459,29 +676,53 @@
       var menuBtn = document.getElementById('btn-menu-toggle');
       if (menuBtn) menuBtn.addEventListener('click', openMobileSidebar);
 
+      var closeSidebarBtn = document.getElementById('btn-sidebar-close');
+      if (closeSidebarBtn) closeSidebarBtn.addEventListener('click', closeMobileSidebar);
+
       var backdrop = document.getElementById('sidebar-backdrop');
       if (backdrop) backdrop.addEventListener('click', closeMobileSidebar);
 
-      // Restore session
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          triggerBackgroundSyncIfStale();
+        }
+      });
+      window.addEventListener('focus', function () {
+        triggerBackgroundSyncIfStale();
+      });
+
+      // Restore session (tetap login saat reload selama token valid)
       if (isLive) {
-        var existingToken = null;
-        try { existingToken = sessionStorage.getItem('wp_session_token'); } catch (e) {}
+        var existingToken = tokenStorage.get();
         if (existingToken) {
-          refreshFromServer()
+          var savedRoute = tokenStorage.getRoute();
+          if (savedRoute) state.route = savedRoute;
+          var savedYear = tokenStorage.getYear();
+          if (savedYear) state.workYearId = savedYear;
+
+          refreshFromServer({ fresh: true })
             .then(function (user) {
               if (user) {
                 showAppShell();
+                startAutoSync();
                 if (user.mustChangePassword) window.WorkPlan.ui.openChangePasswordModal(true);
               }
             })
-            .catch(function () {
-              try { sessionStorage.removeItem('wp_session_token'); } catch (e) {}
-              showLoginScreen();
+            .catch(function (err) {
+              if (err && err.code === 'UNAUTHORIZED') {
+                tokenStorage.clear();
+                tokenStorage.clearRoute();
+                showLoginScreen();
+              } else {
+                // Jangan hapus token untuk gangguan jaringan sementara agar user tidak otomatis logout
+                showLoginScreen();
+                window.WorkPlan.ui.toast('Koneksi ke server terganggu saat memulihkan sesi. Silakan muat ulang atau coba lagi.', 'warning');
+              }
             });
         }
       } else {
         var saved = null;
-        try { saved = sessionStorage.getItem('wp_demo_email'); } catch (e) {}
+        try { saved = localStorage.getItem('wp_demo_email') || sessionStorage.getItem('wp_demo_email'); } catch (e) {}
         if (saved) {
           loginByEmail(saved);
         }
@@ -498,6 +739,7 @@
       navigate: navigate,
       rerender: rerender,
       refreshFromServer: refreshFromServer,
+      flushPendingRerender: flushPendingRerender,
       handleSessionExpired: handleSessionExpired,
       loginByEmail: loginByEmail,
       logout: logout
