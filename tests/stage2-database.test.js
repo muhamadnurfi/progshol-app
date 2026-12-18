@@ -194,9 +194,12 @@ test('Utils.hashPassword dan verifyPassword bekerja dengan salted SHA-256 stretc
   const ok = vm.runInContext(`
     var salt = Utils.generateSalt();
     var hash = Utils.hashPassword('Rahasia123!', salt, 'pepper-test');
+    var legacyHash = Utils.hashPassword('Rahasia123!', salt, 'pepper-test', 1000);
     ({
-      formatOk: hash.indexOf('sha256$1000$') === 0 && hash.indexOf('Rahasia123!') === -1,
+      formatOk: hash.indexOf('sha256$50$') === 0 && hash.indexOf('Rahasia123!') === -1,
       valid: Utils.verifyPassword('Rahasia123!', salt, hash, 'pepper-test'),
+      legacyValid: Utils.verifyPassword('Rahasia123!', salt, legacyHash, 'pepper-test'),
+      legacyNeedsRehash: Utils.needsHashRehash(legacyHash),
       invalidPass: Utils.verifyPassword('Salah123!', salt, hash, 'pepper-test'),
       invalidPepper: Utils.verifyPassword('Rahasia123!', salt, hash, 'pepper-lain')
     })
@@ -204,6 +207,8 @@ test('Utils.hashPassword dan verifyPassword bekerja dengan salted SHA-256 stretc
 
   assert.equal(ok.formatOk, true);
   assert.equal(ok.valid, true);
+  assert.equal(ok.legacyValid, true);
+  assert.equal(ok.legacyNeedsRehash, true);
   assert.equal(ok.invalidPass, false);
   assert.equal(ok.invalidPepper, false);
 });
@@ -261,7 +266,7 @@ test('Seed.run() mengisi data master wajib secara idempoten & memakai email prib
   assert.equal(adminObj.email, 'muhammadnurfi11@gmail.com');
   assert.equal(adminObj.must_change_password, true);
   assert.equal(adminObj.can_approve_as_keimaman, false);
-  assert.ok(adminObj.password_hash.startsWith('sha256$1000$'));
+  assert.ok(adminObj.password_hash.startsWith('sha256$50$'));
 
   // Verifikasi Admin tidak otomatis punya permission programs.approve (PRD 3.1.A)
   const rpRows = ss.getSheetByName('role_permissions')._rows.slice(1);

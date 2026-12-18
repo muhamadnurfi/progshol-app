@@ -65,7 +65,7 @@
             '<div class="wp-form-group"><label class="wp-label">Email <span class="req">*</span></label><input type="email" class="wp-input" id="nu-email" placeholder="nama@progshol.org" /></div>' +
           '</div>' +
           '<div class="wp-form-row">' +
-            '<div class="wp-form-group"><label class="wp-label">Password Awal (min. 8 karakter) <span class="req">*</span></label><input type="password" class="wp-input" id="nu-pass" value="Progshol2026!" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Password Awal (min. 8 karakter) <span class="req">*</span></label>' + ui.passwordFieldHtml('nu-pass', { value: 'Progshol2026!', autocomplete: 'new-password' }) + '</div>' +
             '<div class="wp-form-group" style="display:flex;align-items:flex-end;padding-bottom:8px;">' +
               '<label class="wp-checkbox-item"><input type="checkbox" id="nu-keim-flag" /> Berwenang persetujuan Keimaman (khusus Admin)</label>' +
             '</div>' +

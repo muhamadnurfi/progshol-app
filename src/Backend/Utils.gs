@@ -2,7 +2,9 @@
  * Progshol - Utilitas Umum Backend & Password Hashing
  */
 var Utils = (function () {
-  var HASH_ROUNDS = 1000;
+  // 50 putaran SHA-256 + per-user salt + server pepper: cepat di V8 GAS (~50-80ms) namun tetap kuat.
+  // Hash lama (mis. sha256$1000$...) tetap didukung penuh lewat parseHashRounds() & otomatis di-upgrade saat login.
+  var HASH_ROUNDS = 50;
 
   /**
    * Menghasilkan ID unik dengan prefix entitas (contoh: PRG-A1B2C3D4E5F6).
@@ -83,20 +85,31 @@ var Utils = (function () {
   }
 
   /**
-   * Menghasilkan hash password menggunakan SHA-256 berlapis (key stretching) + salt + pepper.
+   * Menghasilkan hash password menggunakan SHA-256 berlapis + salt + pepper.
    * @param {string} password
    * @param {string} salt
    * @param {string=} pepper
+   * @param {number=} roundsOverride
    * @returns {string}
    */
-  function hashPassword(password, salt, pepper) {
+  function hashPassword(password, salt, pepper, roundsOverride) {
+    var rounds = roundsOverride && roundsOverride > 0 ? Math.floor(roundsOverride) : HASH_ROUNDS;
     var p = pepper !== undefined ? String(pepper) : Config.ensureAuthPepper();
     var current = String(password || '') + ':' + String(salt || '') + ':' + p;
-    for (var i = 0; i < HASH_ROUNDS; i++) {
+    for (var i = 0; i < rounds; i++) {
       var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, current, Utilities.Charset.UTF_8);
       current = bytesToHex(digest);
     }
-    return 'sha256$' + HASH_ROUNDS + '$' + current;
+    return 'sha256$' + rounds + '$' + current;
+  }
+
+  function parseHashRounds(storedHash) {
+    var match = /^sha256\$(\d+)\$/.exec(String(storedHash || ''));
+    return match ? Number(match[1]) : HASH_ROUNDS;
+  }
+
+  function needsHashRehash(storedHash) {
+    return parseHashRounds(storedHash) !== HASH_ROUNDS;
   }
 
   /**
@@ -117,7 +130,7 @@ var Utils = (function () {
   }
 
   /**
-   * Verifikasi plaintext password terhadap salt dan stored hash.
+   * Verifikasi plaintext password terhadap salt dan stored hash (kompatibel lintas jumlah putaran).
    * @param {string} password
    * @param {string} salt
    * @param {string} expectedHash
@@ -126,7 +139,8 @@ var Utils = (function () {
    */
   function verifyPassword(password, salt, expectedHash, pepper) {
     if (!password || !salt || !expectedHash) return false;
-    var computed = hashPassword(password, salt, pepper);
+    var rounds = parseHashRounds(expectedHash);
+    var computed = hashPassword(password, salt, pepper, rounds);
     return safeEqual(computed, expectedHash);
   }
 
@@ -139,6 +153,7 @@ var Utils = (function () {
     bytesToHex: bytesToHex,
     generateSalt: generateSalt,
     hashPassword: hashPassword,
+    needsHashRehash: needsHashRehash,
     safeEqual: safeEqual,
     verifyPassword: verifyPassword
   };

@@ -780,6 +780,50 @@
     box-shadow: 0 0 0 3px rgba(62, 142, 126, 0.2);
   }
 
+  .wp-password-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .wp-password-field .wp-input {
+    padding-right: 42px;
+  }
+
+  .wp-password-toggle {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 32px;
+    border: none;
+    background: transparent;
+    color: var(--wp-muted);
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+    padding: 0;
+  }
+
+  .wp-password-toggle:hover {
+    background: var(--wp-bg);
+    color: var(--wp-text);
+  }
+
+  .wp-password-toggle:focus-visible {
+    outline: 2px solid var(--wp-primary);
+    outline-offset: 1px;
+  }
+
+  .wp-password-toggle svg {
+    width: 18px;
+    height: 18px;
+  }
+
   .wp-select-sm, .wp-input-sm {
     padding: 6px 10px;
     font-size: 12.5px;

@@ -304,17 +304,29 @@
     function loginLive(email, password) {
       var ui = window.WorkPlan.ui;
       var submitBtn = document.querySelector('#wp-login-form button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Memproses login...';
+      }
 
       return window.WorkPlan.api
-        .call('auth.login', { email: email, password: password })
+        .call('auth.login', { email: email, password: password, includeBootstrap: true })
         .then(function (res) {
           try { sessionStorage.setItem('wp_session_token', res.token); } catch (e) {}
           state.route = 'dashboard';
+          if (res.bootstrap) {
+            var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(res.bootstrap);
+            if (hydratedUser) state.user = hydratedUser;
+            rerender();
+            return hydratedUser;
+          }
           return refreshFromServer();
         })
         .then(function (user) {
-          if (submitBtn) submitBtn.disabled = false;
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Masuk Aplikasi';
+          }
           showAppShell();
           ui.toast('Selamat datang, ' + user.name + ' (' + user.roleLabel + ').', 'success');
           if (user && user.mustChangePassword) {
@@ -322,7 +334,10 @@
           }
         })
         .catch(function (err) {
-          if (submitBtn) submitBtn.disabled = false;
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Masuk Aplikasi';
+          }
           ui.toast(err.message || 'Gagal login. Periksa email dan password Anda.', 'error');
         });
     }
@@ -375,6 +390,9 @@
 
     function init() {
       var isLive = window.WorkPlan.api.isGasRuntime();
+      if (window.WorkPlan.ui && window.WorkPlan.ui.bindPasswordToggles) {
+        window.WorkPlan.ui.bindPasswordToggles(document);
+      }
 
       if (isLive) {
         var demoLogin = document.getElementById('demo-login-box');

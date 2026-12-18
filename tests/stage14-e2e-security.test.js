@@ -500,13 +500,13 @@ test('Regresi GAS Date Serialization: objek Date dari Google Sheets dinormalisas
   assert.equal(normalized.end_date, '2026-05-20');
   assert.equal(typeof normalized.created_at, 'string');
 
-  // Login + app.bootstrap harus bersih tanpa instance Date di response
+  // Login + includeBootstrap (1 round-trip) harus langsung mengembalikan bootstrap tanpa Date object
   const login = vm.runInContext(
-    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' })`,
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}', includeBootstrap: true })`,
     ctx
   );
   assert.equal(login.ok, true);
-  const boot = vm.runInContext(`apiDispatch('app.bootstrap', {}, '${login.data.token}')`, ctx);
-  assert.equal(boot.ok, true);
-  assert.equal(typeof boot.data.workYears[0].start_date, 'string');
+  assert.ok(login.data.bootstrap);
+  assert.equal(typeof login.data.bootstrap.workYears[0].start_date, 'string');
+  assert.equal(login.data.bootstrap.divisions.length, 5);
 });

@@ -24,6 +24,7 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   assert.equal(html.includes('#123B36'), true);
   assert.equal(html.includes('Program Amal Solih'), true);
   assert.equal(/program kerja/i.test(html), false, 'Masih ada teks "Program Kerja" yang belum diubah');
+  assert.equal(html.includes('data-toggle-password="login-password"'), true);
   assert.equal(html.includes('id="view-app"'), true);
 });
 

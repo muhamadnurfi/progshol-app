@@ -120,6 +120,7 @@
       if (typeof opts.onMount === 'function') {
         opts.onMount(root);
       }
+      bindPasswordToggles(root);
     }
 
     function closeModal() {
@@ -221,6 +222,42 @@
       URL.revokeObjectURL(url);
     }
 
+    var EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var EYE_CLOSED_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+    function passwordFieldHtml(inputId, opts) {
+      var o = opts || {};
+      var ph = o.placeholder ? ' placeholder="' + escapeHtml(o.placeholder) + '"' : '';
+      var val = o.value ? ' value="' + escapeHtml(o.value) + '"' : '';
+      var ac = o.autocomplete ? ' autocomplete="' + escapeHtml(o.autocomplete) + '"' : '';
+      return (
+        '<div class="wp-password-field">' +
+          '<input type="password" class="wp-input" id="' + escapeHtml(inputId) + '"' + ph + val + ac + ' />' +
+          '<button type="button" class="wp-password-toggle" data-toggle-password="' + escapeHtml(inputId) + '" aria-label="Tampilkan password" title="Tampilkan password">' +
+            EYE_CLOSED_SVG +
+          '</button>' +
+        '</div>'
+      );
+    }
+
+    function bindPasswordToggles(root) {
+      var scope = root || document;
+      scope.querySelectorAll('[data-toggle-password]').forEach(function (btn) {
+        if (btn.getAttribute('data-pw-bound') === '1') return;
+        btn.setAttribute('data-pw-bound', '1');
+        btn.addEventListener('click', function () {
+          var targetId = btn.getAttribute('data-toggle-password');
+          var input = document.getElementById(targetId);
+          if (!input) return;
+          var showing = input.type === 'text';
+          input.type = showing ? 'password' : 'text';
+          btn.innerHTML = showing ? EYE_CLOSED_SVG : EYE_OPEN_SVG;
+          btn.setAttribute('aria-label', showing ? 'Tampilkan password' : 'Sembunyikan password');
+          btn.setAttribute('title', showing ? 'Tampilkan password' : 'Sembunyikan password');
+        });
+      });
+    }
+
     function openChangePasswordModal(isForced) {
       openModal({
         title: isForced ? 'Wajib Ganti Password Awal' : 'Ganti Password Akun',
@@ -228,9 +265,9 @@
           (isForced
             ? '<div class="wp-alert wp-alert-warning">Demi keamanan, silakan ganti password sementara Anda sebelum melanjutkan penggunaan Progshol.</div>'
             : '') +
-          '<div class="wp-form-group"><label class="wp-label">Password Saat Ini <span class="req">*</span></label><input type="password" class="wp-input" id="cp-current" autocomplete="current-password" /></div>' +
-          '<div class="wp-form-group"><label class="wp-label">Password Baru (min. 8 karakter) <span class="req">*</span></label><input type="password" class="wp-input" id="cp-next" autocomplete="new-password" /></div>' +
-          '<div class="wp-form-group"><label class="wp-label">Konfirmasi Password Baru <span class="req">*</span></label><input type="password" class="wp-input" id="cp-confirm" autocomplete="new-password" /></div>',
+          '<div class="wp-form-group"><label class="wp-label">Password Saat Ini <span class="req">*</span></label>' + passwordFieldHtml('cp-current', { autocomplete: 'current-password' }) + '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Password Baru (min. 8 karakter) <span class="req">*</span></label>' + passwordFieldHtml('cp-next', { autocomplete: 'new-password' }) + '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Konfirmasi Password Baru <span class="req">*</span></label>' + passwordFieldHtml('cp-confirm', { autocomplete: 'new-password' }) + '</div>',
         footerHtml:
           (!isForced ? '<button type="button" class="wp-btn wp-btn-secondary" id="cp-cancel">Batal</button>' : '') +
           '<button type="button" class="wp-btn wp-btn-primary" id="cp-save">Simpan Password Baru</button>',
@@ -292,6 +329,8 @@
       readFileAsBase64: readFileAsBase64,
       downloadTextFile: downloadTextFile,
       downloadBase64File: downloadBase64File,
+      passwordFieldHtml: passwordFieldHtml,
+      bindPasswordToggles: bindPasswordToggles,
       openChangePasswordModal: openChangePasswordModal
     };
   })();

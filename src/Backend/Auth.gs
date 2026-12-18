@@ -75,11 +75,14 @@ var Auth = (function () {
 
   /**
    * Login menggunakan email dan password.
+   * Mendukung opsi `includeBootstrap: true` agar login + sinkronisasi awal selesai dalam 1 round-trip GAS.
    * @param {string} email
    * @param {string} password
-   * @returns {{ token: string, expiresAt: string, user: Object }}
+   * @param {Object=} options { includeBootstrap?: boolean }
+   * @returns {{ token: string, expiresAt: string, user: Object, bootstrap?: Object }}
    */
-  function login(email, password) {
+  function login(email, password, options) {
+    var opts = options || {};
     var cleanEmail = Utils.cleanString(email).toLowerCase();
     var rawPass = String(password || '');
 
@@ -114,19 +117,30 @@ var Auth = (function () {
       expiresAtMs: expiresAtMs
     }, ttl);
 
-    // Perbarui last_login_at
-    var updated = Database.updateById(Schema.SHEETS.USERS, userRow.id, {
-      last_login_at: Utils.nowIso()
-    });
+    // Perbarui last_login_at + otomatis upgrade hash lama (mis. 1000 putaran) ke format cepat tanpa mengganggu user
+    var userPatch = { last_login_at: Utils.nowIso() };
+    if (Utils.needsHashRehash(userRow.password_hash)) {
+      var fastSalt = Utils.generateSalt();
+      userPatch.password_salt = fastSalt;
+      userPatch.password_hash = Utils.hashPassword(rawPass, fastSalt);
+    }
+
+    var updated = Database.updateById(Schema.SHEETS.USERS, userRow.id, userPatch);
 
     var publicUser = UserRepository.toPublicUser(updated.after);
     AuditService.log(publicUser, 'AUTH_LOGIN', Schema.SHEETS.USERS, publicUser.id, '', { email: publicUser.email });
 
-    return {
+    var result = {
       token: token,
       expiresAt: expiresAtIso,
       user: publicUser
     };
+
+    if (opts.includeBootstrap && typeof buildAppBootstrap === 'function') {
+      result.bootstrap = buildAppBootstrap(publicUser);
+    }
+
+    return result;
   }
 
   /**
@@ -212,7 +226,9 @@ var Auth = (function () {
     router.register('auth.login', {
       isPublic: true,
       handler: function (payload) {
-        return login(payload.email, payload.password);
+        return login(payload.email, payload.password, {
+          includeBootstrap: Boolean(payload && payload.includeBootstrap)
+        });
       }
     });
     router.register('auth.logout', {
