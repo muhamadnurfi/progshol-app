@@ -118,20 +118,48 @@ function checkSystemHealth() {
   };
 }
 
-// Registrasi route sistem bawaan
-ApiRouter.register('system.ping', {
-  isPublic: true,
-  handler: function () {
-    return ping().data;
-  }
-});
+// Registrasi route sistem bawaan + inisialisasi lazy route modul (aman terhadap urutan load file .gs)
+var _routesInitialized = false;
 
-ApiRouter.register('system.health', {
-  isPublic: true,
-  handler: function () {
-    return checkSystemHealth();
+function ensureRoutesRegistered() {
+  if (_routesInitialized) return;
+  _routesInitialized = true;
+
+  ApiRouter.register('system.ping', {
+    isPublic: true,
+    handler: function () {
+      return ping().data;
+    }
+  });
+
+  ApiRouter.register('system.health', {
+    isPublic: true,
+    handler: function () {
+      return checkSystemHealth();
+    }
+  });
+
+  var modules = [
+    typeof Auth !== 'undefined' ? Auth : null,
+    typeof UserService !== 'undefined' ? UserService : null,
+    typeof AuditService !== 'undefined' ? AuditService : null,
+    typeof DashboardService !== 'undefined' ? DashboardService : null,
+    typeof ProgramService !== 'undefined' ? ProgramService : null,
+    typeof ApprovalService !== 'undefined' ? ApprovalService : null,
+    typeof BudgetService !== 'undefined' ? BudgetService : null,
+    typeof BudgetRevisionService !== 'undefined' ? BudgetRevisionService : null,
+    typeof FinanceService !== 'undefined' ? FinanceService : null,
+    typeof MonitoringService !== 'undefined' ? MonitoringService : null,
+    typeof EvaluationService !== 'undefined' ? EvaluationService : null,
+    typeof ReportService !== 'undefined' ? ReportService : null
+  ];
+
+  for (var i = 0; i < modules.length; i++) {
+    if (modules[i] && typeof modules[i].registerRoutes === 'function') {
+      modules[i].registerRoutes(ApiRouter);
+    }
   }
-});
+}
 
 /**
  * Dispatcher API terpusat untuk seluruh panggilan dari frontend via google.script.run.
@@ -144,6 +172,7 @@ ApiRouter.register('system.health', {
  */
 function apiDispatch(action, payload, token) {
   try {
+    ensureRoutesRegistered();
     if (!action || typeof action !== 'string') {
       return Response.fail(Response.CODES.VALIDATION_ERROR, 'Action tidak valid.');
     }

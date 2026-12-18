@@ -3,8 +3,8 @@
  */
 var Config = (function () {
   var APP_NAME = 'Progshol';
-  var APP_VERSION = '0.3.0';
-  var CURRENT_STAGE = 'Stage 3 — Backend Core';
+  var APP_VERSION = '0.4.0';
+  var CURRENT_STAGE = 'Stage 4 — Authentication & Authorization';
   var TIMEZONE = 'Asia/Jakarta';
 
   var SPREADSHEET_NAME = 'Progshol_Database';
