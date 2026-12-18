@@ -327,7 +327,7 @@
     function renderCharts(allPrograms, scopedPrograms, byStatus, store) {
       if (typeof Chart === 'undefined') return;
       Chart.defaults.font.family = "'Lexend Deca', sans-serif";
-      Chart.defaults.color = '#424874';
+      Chart.defaults.color = '#123B36';
 
       var ctx1 = document.getElementById('chart-division-budget');
       if (ctx1) {
@@ -348,8 +348,8 @@
           data: {
             labels: divLabels,
             datasets: [
-              { label: 'Disetujui (Juta Rp)', data: approvedData, backgroundColor: '#424874', borderRadius: 6 },
-              { label: 'Realisasi (Juta Rp)', data: realizedData, backgroundColor: '#A6B1E1', borderRadius: 6 }
+              { label: 'Disetujui (Juta Rp)', data: approvedData, backgroundColor: '#123B36', borderRadius: 6 },
+              { label: 'Realisasi (Juta Rp)', data: realizedData, backgroundColor: '#3E8E7E', borderRadius: 6 }
             ]
           },
           options: {
@@ -357,7 +357,7 @@
             maintainAspectRatio: false,
             plugins: { legend: { position: 'bottom' } },
             scales: {
-              y: { beginAtZero: true, grid: { color: '#F4EEFF' } },
+              y: { beginAtZero: true, grid: { color: '#E4EEEA' } },
               x: { grid: { display: false } }
             }
           }
@@ -374,7 +374,7 @@
             labels: labels,
             datasets: [{
               data: values,
-              backgroundColor: ['#DCD6F7', '#A6B1E1', '#f59e0b', '#ef4444', '#424874', '#6c72b8', '#16a34a'],
+              backgroundColor: ['#E4EEEA', '#A9CDB8', '#f59e0b', '#ef4444', '#3E8E7E', '#123B36', '#16a34a'],
               borderWidth: 2,
               borderColor: '#ffffff'
             }]
