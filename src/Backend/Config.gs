@@ -1,13 +1,25 @@
 /**
- * WorkPlan - Konfigurasi Aplikasi & Konstanta Global
+ * Progshol - Konfigurasi Aplikasi & Konstanta Global
  */
 var Config = (function () {
   var APP_NAME = 'Progshol';
-  var APP_VERSION = '0.1.0';
-  var CURRENT_STAGE = 'Stage 1 — Project Setup';
+  var APP_VERSION = '0.2.0';
+  var CURRENT_STAGE = 'Stage 2 — Database Google Sheets';
   var TIMEZONE = 'Asia/Jakarta';
 
+  var SPREADSHEET_NAME = 'Progshol_Database';
+  var DRIVE_ROOT_FOLDER_NAME = 'Progshol_Storage';
+  var DRIVE_SUBFOLDERS = ['Programs', 'Transactions', 'Progress', 'Evaluations', 'Exports'];
+
   var PROP_KEYS = {
+    SPREADSHEET_ID: 'PROGSHOL_SPREADSHEET_ID',
+    DRIVE_ROOT_FOLDER_ID: 'PROGSHOL_DRIVE_ROOT_FOLDER_ID',
+    AUTH_PEPPER: 'PROGSHOL_AUTH_PEPPER',
+    SESSION_TTL_SECONDS: 'PROGSHOL_SESSION_TTL_SECONDS',
+    ADMIN_EMAIL: 'PROGSHOL_ADMIN_EMAIL'
+  };
+
+  var LEGACY_PROP_KEYS = {
     SPREADSHEET_ID: 'WORKPLAN_SPREADSHEET_ID',
     DRIVE_ROOT_FOLDER_ID: 'WORKPLAN_DRIVE_ROOT_FOLDER_ID',
     AUTH_PEPPER: 'WORKPLAN_AUTH_PEPPER',
@@ -21,6 +33,13 @@ var Config = (function () {
     KEIMAMAN: 'KEIMAMAN',
     KEUANGAN: 'KEUANGAN',
     USER_DIVISI: 'USER_DIVISI'
+  };
+
+  var ROLE_IDS = {
+    ADMIN: 'ROLE-ADMIN',
+    KEIMAMAN: 'ROLE-KEIMAMAN',
+    KEUANGAN: 'ROLE-KEUANGAN',
+    USER_DIVISI: 'ROLE-USER-DIVISI'
   };
 
   var DIVISIONS = {
@@ -53,9 +72,24 @@ var Config = (function () {
     DITOLAK: 'Ditolak'
   };
 
+  var REVIEW_STATUS = {
+    SUDAH_DIPERIKSA: 'Sudah Diperiksa',
+    PERLU_KLARIFIKASI: 'Perlu Klarifikasi'
+  };
+
   function getProperty(key, fallback) {
     var val = PropertiesService.getScriptProperties().getProperty(key);
     return val !== null && val !== '' ? val : fallback;
+  }
+
+  function getPropertyWithLegacy(key, legacyKey, fallback) {
+    var primary = getProperty(key, null);
+    if (primary !== null) return primary;
+    if (legacyKey) {
+      var legacy = getProperty(legacyKey, null);
+      if (legacy !== null) return legacy;
+    }
+    return fallback;
   }
 
   function setProperty(key, value) {
@@ -63,15 +97,33 @@ var Config = (function () {
   }
 
   function getSpreadsheetId() {
-    return getProperty(PROP_KEYS.SPREADSHEET_ID, '');
+    return getPropertyWithLegacy(PROP_KEYS.SPREADSHEET_ID, LEGACY_PROP_KEYS.SPREADSHEET_ID, '');
   }
 
   function getDriveRootFolderId() {
-    return getProperty(PROP_KEYS.DRIVE_ROOT_FOLDER_ID, '');
+    return getPropertyWithLegacy(PROP_KEYS.DRIVE_ROOT_FOLDER_ID, LEGACY_PROP_KEYS.DRIVE_ROOT_FOLDER_ID, '');
+  }
+
+  function getAuthPepper() {
+    return getPropertyWithLegacy(PROP_KEYS.AUTH_PEPPER, LEGACY_PROP_KEYS.AUTH_PEPPER, '');
+  }
+
+  function ensureAuthPepper() {
+    var existing = getAuthPepper();
+    if (existing) return existing;
+    var generated = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    setProperty(PROP_KEYS.AUTH_PEPPER, generated);
+    return generated;
   }
 
   function getSessionTtlSeconds() {
-    var raw = Number(getProperty(PROP_KEYS.SESSION_TTL_SECONDS, DEFAULT_SESSION_TTL_SECONDS));
+    var raw = Number(
+      getPropertyWithLegacy(
+        PROP_KEYS.SESSION_TTL_SECONDS,
+        LEGACY_PROP_KEYS.SESSION_TTL_SECONDS,
+        DEFAULT_SESSION_TTL_SECONDS
+      )
+    );
     if (isNaN(raw) || raw <= 0) {
       return DEFAULT_SESSION_TTL_SECONDS;
     }
@@ -83,16 +135,23 @@ var Config = (function () {
     APP_VERSION: APP_VERSION,
     CURRENT_STAGE: CURRENT_STAGE,
     TIMEZONE: TIMEZONE,
+    SPREADSHEET_NAME: SPREADSHEET_NAME,
+    DRIVE_ROOT_FOLDER_NAME: DRIVE_ROOT_FOLDER_NAME,
+    DRIVE_SUBFOLDERS: DRIVE_SUBFOLDERS,
     PROP_KEYS: PROP_KEYS,
     ROLES: ROLES,
+    ROLE_IDS: ROLE_IDS,
     DIVISIONS: DIVISIONS,
     PROGRAM_STATUS: PROGRAM_STATUS,
     EVALUATION_STATUS: EVALUATION_STATUS,
     REVISION_STATUS: REVISION_STATUS,
+    REVIEW_STATUS: REVIEW_STATUS,
     getProperty: getProperty,
     setProperty: setProperty,
     getSpreadsheetId: getSpreadsheetId,
     getDriveRootFolderId: getDriveRootFolderId,
+    getAuthPepper: getAuthPepper,
+    ensureAuthPepper: ensureAuthPepper,
     getSessionTtlSeconds: getSessionTtlSeconds
   };
 })();

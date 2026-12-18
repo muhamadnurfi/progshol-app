@@ -1,9 +1,11 @@
 /**
- * WorkPlan - Utilitas Umum Backend
+ * Progshol - Utilitas Umum Backend & Password Hashing
  */
 var Utils = (function () {
+  var HASH_ROUNDS = 1000;
+
   /**
-   * Menghasilkan ID unik dengan prefix entitas (contoh: PRG-20261218-a1b2c3d4).
+   * Menghasilkan ID unik dengan prefix entitas (contoh: PRG-A1B2C3D4E5F6).
    * @param {string} prefix
    * @returns {string}
    */
@@ -57,11 +59,87 @@ var Utils = (function () {
     return Boolean(value);
   }
 
+  /**
+   * Konversi byte array signed Apps Script (-128..127) ke hex string.
+   * @param {number[]} bytes
+   * @returns {string}
+   */
+  function bytesToHex(bytes) {
+    var hex = [];
+    for (var i = 0; i < bytes.length; i++) {
+      var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
+      var h = b.toString(16);
+      hex.push(h.length === 1 ? '0' + h : h);
+    }
+    return hex.join('');
+  }
+
+  /**
+   * Menghasilkan random salt 32-hex per pengguna.
+   * @returns {string}
+   */
+  function generateSalt() {
+    return Utilities.getUuid().replace(/-/g, '');
+  }
+
+  /**
+   * Menghasilkan hash password menggunakan SHA-256 berlapis (key stretching) + salt + pepper.
+   * @param {string} password
+   * @param {string} salt
+   * @param {string=} pepper
+   * @returns {string}
+   */
+  function hashPassword(password, salt, pepper) {
+    var p = pepper !== undefined ? String(pepper) : Config.ensureAuthPepper();
+    var current = String(password || '') + ':' + String(salt || '') + ':' + p;
+    for (var i = 0; i < HASH_ROUNDS; i++) {
+      var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, current, Utilities.Charset.UTF_8);
+      current = bytesToHex(digest);
+    }
+    return 'sha256$' + HASH_ROUNDS + '$' + current;
+  }
+
+  /**
+   * Perbandingan string constant-time untuk verifikasi hash/token.
+   * @param {string} a
+   * @param {string} b
+   * @returns {boolean}
+   */
+  function safeEqual(a, b) {
+    var strA = String(a || '');
+    var strB = String(b || '');
+    if (strA.length !== strB.length) return false;
+    var diff = 0;
+    for (var i = 0; i < strA.length; i++) {
+      diff |= strA.charCodeAt(i) ^ strB.charCodeAt(i);
+    }
+    return diff === 0;
+  }
+
+  /**
+   * Verifikasi plaintext password terhadap salt dan stored hash.
+   * @param {string} password
+   * @param {string} salt
+   * @param {string} expectedHash
+   * @param {string=} pepper
+   * @returns {boolean}
+   */
+  function verifyPassword(password, salt, expectedHash, pepper) {
+    if (!password || !salt || !expectedHash) return false;
+    var computed = hashPassword(password, salt, pepper);
+    return safeEqual(computed, expectedHash);
+  }
+
   return {
     generateId: generateId,
     nowIso: nowIso,
     cleanString: cleanString,
     toNumber: toNumber,
-    toBoolean: toBoolean
+    toBoolean: toBoolean,
+    bytesToHex: bytesToHex,
+    generateSalt: generateSalt,
+    hashPassword: hashPassword,
+    safeEqual: safeEqual,
+    verifyPassword: verifyPassword
   };
 })();

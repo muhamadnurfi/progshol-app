@@ -1,6 +1,6 @@
-# WorkPlan
+# Progshol
 
-Web-Based Annual Work Program Management System dibangun menggunakan **Google Apps Script**, **Google Sheets**, **Google Drive**, dan **HTML/CSS/JavaScript (Chart.js)**.
+Sistem Manajemen Program Amal Solih Tahunan berbasis web dibangun menggunakan **Google Apps Script**, **Google Sheets**, **Google Drive**, dan **HTML/CSS/JavaScript (Chart.js)**.
 
 Dokumen spesifikasi lengkap tersedia di [`docs/PRD.md`](docs/PRD.md) (Versi 1.2 — Final).
 
@@ -74,10 +74,10 @@ npm run clasp:open
 | Tahap | Fokus | Status |
 |---|---|---|
 | Stage 1 | Setup project, Antigravity, clasp, dan Git | Selesai |
-| Stage 2 | Desain database Google Sheets (19 entitas + Setup & Seed) | Berikutnya |
-| Stage 3 | Backend core dan utilitas (`Database.gs`, `LockService`, `CacheService`) | Menunggu |
+| Stage 2 | Desain database Google Sheets (19 entitas + Setup & Seed) | Selesai |
+| Stage 3 | Backend core dan utilitas (`Database.gs`, `LockService`, `CacheService`) | Berikutnya |
 | Stage 4 | Authentication dan authorization (Login email/password, RBAC, BR-06) | Menunggu |
-| Stage 5 | Frontend layout dan dashboard per role | Menunggu |
+| Stage 5 | Frontend layout dan dashboard per role | Selesai (Preview UI) |
 | Stage 6 | Program management | Menunggu |
 | Stage 7 | Approval workflow (Keimaman) | Menunggu |
 | Stage 8 | Budget management dan budget revision | Menunggu |
