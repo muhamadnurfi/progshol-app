@@ -6,8 +6,8 @@
  * transactions, progress, evaluations, dan attachments.
  */
 var ProgramRepository = (function () {
-  function findById(programId) {
-    return Database.findById(Schema.SHEETS.PROGRAMS, programId);
+  function findById(programId, options) {
+    return Database.findById(Schema.SHEETS.PROGRAMS, programId, options);
   }
 
   function findAll(filters) {

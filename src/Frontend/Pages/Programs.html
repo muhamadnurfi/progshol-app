@@ -35,6 +35,14 @@
       return false;
     }
 
+    function canRequestBudgetRevision(user, program) {
+      if (['Disetujui', 'Berlangsung'].indexOf(program.status) === -1) return false;
+      if (user.role === 'ADMIN') return true;
+      if (user.role === 'KEIMAMAN' && program.divisionId === 'DIV-KEIMAMAN') return true;
+      if (user.role === 'USER_DIVISI' && program.divisionId === user.divisionId) return true;
+      return false;
+    }
+
     function render(container, ctx) {
       currentCtx = ctx;
       var ui = window.WorkPlan.ui;
@@ -111,6 +119,7 @@
             filtered.map(function (p) {
               var totalBdg = store.calcBudgetTotal(p.budgets);
               var editable = canEditProgram(user, p);
+              var revisableBudget = canRequestBudgetRevision(user, p);
               var supportLabels = (p.supportingDivisionIds || []).map(function (id) { return store.getDivisionName(id); }).join(', ');
               return (
                 '<tr>' +
@@ -133,6 +142,7 @@
                     '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-detail="' + p.id + '">Detail</button>' +
                     (editable ? '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-edit="' + p.id + '">Ubah</button>' : '') +
                     (editable ? '<button class="wp-btn wp-btn-primary wp-btn-sm" data-submit="' + p.id + '">Ajukan</button>' : '') +
+                    (revisableBudget ? '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-revise-budget="' + p.id + '">Revisi Anggaran</button>' : '') +
                     (editable && p.status === 'Draft' ? '<button class="wp-btn wp-btn-ghost wp-btn-sm" style="color:var(--wp-danger);" data-delete="' + p.id + '">Hapus</button>' : '') +
                   '</div></td>' +
                 '</tr>'
@@ -193,6 +203,13 @@
       });
       container.querySelectorAll('[data-delete]').forEach(function (btn) {
         btn.addEventListener('click', function () { deleteDraft(btn.getAttribute('data-delete')); });
+      });
+      container.querySelectorAll('[data-revise-budget]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (window.WorkPlan.pages.budgets && window.WorkPlan.pages.budgets.openRequestRevisionModal) {
+            window.WorkPlan.pages.budgets.openRequestRevisionModal(btn.getAttribute('data-revise-budget'), currentCtx);
+          }
+        });
       });
     }
 
@@ -357,8 +374,8 @@
             '</div>' +
           '</div>' +
           '<div class="wp-form-row">' +
-            '<div class="wp-form-group"><label class="wp-label">Tanggal Mulai <span class="req">*</span></label><input type="date" class="wp-input" id="f-start" required value="' + ui.escapeHtml(toInputDate(existing ? existing.startDate : '', '2026-09-01')) + '" /></div>' +
-            '<div class="wp-form-group"><label class="wp-label">Tanggal Selesai <span class="req">*</span></label><input type="date" class="wp-input" id="f-end" required value="' + ui.escapeHtml(toInputDate(existing ? existing.endDate : '', '2026-09-30')) + '" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Tanggal Mulai <span class="req">*</span></label><input type="date" class="wp-input" id="f-start" required value="' + ui.escapeHtml(toInputDate(existing ? existing.startDate : '', ui.todayYmd())) + '" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Tanggal Selesai <span class="req">*</span></label><input type="date" class="wp-input" id="f-end" required value="' + ui.escapeHtml(toInputDate(existing ? existing.endDate : '', ui.todayYmd())) + '" /></div>' +
           '</div>' +
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Anggota Pelaksana (pisahkan koma — BR-04)</label><input class="wp-input" id="f-members" value="' + ui.escapeHtml(existing ? (existing.members || []).join(', ') : '') + '" placeholder="Nama 1, Nama 2, Nama 3" /></div>' +

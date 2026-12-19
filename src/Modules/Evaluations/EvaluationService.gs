@@ -164,7 +164,7 @@ var EvaluationService = (function () {
     }
 
     return Database.withLock(function () {
-      var program = ProgramRepository.findById(programId);
+      var program = ProgramRepository.findById(programId, { bypassCache: true });
       if (!program) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
       }
@@ -185,6 +185,11 @@ var EvaluationService = (function () {
         { bypassCache: true }
       );
 
+      var nextAttachmentId = Utils.cleanString(data.attachment_id);
+      if (!nextAttachmentId && existing) {
+        nextAttachmentId = Utils.cleanString(existing.attachment_id);
+      }
+
       var fields = {
         evaluation_status: evalStatus,
         execution_result: executionResult,
@@ -193,7 +198,7 @@ var EvaluationService = (function () {
         obstacles: Utils.cleanString(data.obstacles),
         recommendations: Utils.cleanString(data.recommendations),
         total_realization_snapshot: liveRealization,
-        attachment_id: Utils.cleanString(data.attachment_id),
+        attachment_id: nextAttachmentId,
         filled_by: actor.id
       };
 

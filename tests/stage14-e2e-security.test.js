@@ -689,3 +689,167 @@ test('Regresi 2: Update Program Draft pada sheet dengan frozen header row berhas
   assert.equal(allPrograms[0].id, draftId);
   assert.equal(allPrograms[0].name, 'Draft PPG Diperbarui');
 });
+
+test('Regresi P0 & P1: Budget is_active guard, Evaluation preserve attachment_id, Data Version Stamp sync, O(1) audit insert, nested redaction & anti CSV injection', () => {
+  const { ctx } = createFullSystemEnv();
+  vm.runInContext('setupProgsholDatabase({ skipDrive: true })', ctx);
+  const seed = vm.runInContext('seedProgsholData({ year: 2026 })', ctx);
+
+  const admToken = vm.runInContext(
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' }).data.token`,
+    ctx
+  );
+  vm.runInContext(`apiDispatch('users.create', { full_name: 'Keimaman', email: 'k@progshol.org', password: 'Password123!', role_code: 'KEIMAMAN' }, '${admToken}')`, ctx);
+  vm.runInContext(`apiDispatch('users.create', { full_name: 'Keuangan', email: 'f@progshol.org', password: 'Password123!', role_code: 'KEUANGAN' }, '${admToken}')`, ctx);
+  vm.runInContext(`apiDispatch('users.create', { full_name: 'Penerobos', email: 'p@progshol.org', password: 'Password123!', role_code: 'USER_DIVISI', division_id: 'DIV-PENEROBOS' }, '${admToken}')`, ctx);
+
+  const kToken = vm.runInContext("apiDispatch('auth.login', { email: 'k@progshol.org', password: 'Password123!' }).data.token", ctx);
+  const fToken = vm.runInContext("apiDispatch('auth.login', { email: 'f@progshol.org', password: 'Password123!' }).data.token", ctx);
+  const pToken = vm.runInContext("apiDispatch('auth.login', { email: 'p@progshol.org', password: 'Password123!' }).data.token", ctx);
+
+  // 1. Buat & setujui program (nama diawali '=' untuk uji anti CSV formula injection)
+  const created = vm.runInContext(
+    `apiDispatch('programs.create', {
+      name: '=SUM(A1:A2) Kajian Akbar',
+      description: 'Uji P0/P1',
+      start_date: '2026-07-01',
+      end_date: '2026-07-10',
+      pic_name: 'Penerobos',
+      budgets: [
+        { item_name: 'Konsumsi v1', quantity: 10, unit: 'paket', unit_price: 10000 },
+        { item_name: 'Spanduk v1', quantity: 1, unit: 'unit', unit_price: 50000 }
+      ],
+      submitNow: true
+    }, '${pToken}')`,
+    ctx
+  );
+  assert.equal(created.ok, true);
+  const prgId = created.data.id;
+  const oldBudgetId = created.data.budgets[0].id;
+
+  const appr = vm.runInContext(
+    `apiDispatch('approvals.decide', { program_id: '${prgId}', decision: 'Disetujui', note: 'OK' }, '${kToken}')`,
+    ctx
+  );
+  assert.equal(appr.ok, true);
+
+  // 2. Ajukan & setujui revisi anggaran (nonaktifkan seluruh item v1 lewat batch updateWhere)
+  const revReq = vm.runInContext(
+    `apiDispatch('budgetRevisions.request', {
+      program_id: '${prgId}',
+      reason: 'Penyesuaian peserta',
+      items: [{ item_name: 'Konsumsi v2', quantity: 20, unit: 'paket', unit_price: 15000 }]
+    }, '${pToken}')`,
+    ctx
+  );
+  assert.equal(revReq.ok, true);
+  const revDec = vm.runInContext(
+    `apiDispatch('budgetRevisions.decide', { revision_id: '${revReq.data.id}', decision: 'Disetujui', note: 'Disetujui v2' }, '${kToken}')`,
+    ctx
+  );
+  assert.equal(revDec.ok, true);
+  const newBudgetId = revDec.data.budget.active_items[0].id;
+  assert.notEqual(newBudgetId, oldBudgetId);
+
+  // 3. P0-1: Mencatat realisasi pada komponen v1 yang sudah tidak aktif -> DITOLAK CONFLICT
+  const trxOld = vm.runInContext(
+    `apiDispatch('finance.transactions.record', {
+      program_id: '${prgId}',
+      budget_item_id: '${oldBudgetId}',
+      transaction_date: '2026-07-02',
+      amount: 50000,
+      description: 'Coba komponen lama'
+    }, '${fToken}')`,
+    ctx
+  );
+  assert.equal(trxOld.ok, false);
+  assert.equal(trxOld.error.code, 'CONFLICT');
+
+  // Mencatat realisasi pada komponen v2 (dengan tanggal ISO timestamp) -> BERHASIL
+  const trxNew = vm.runInContext(
+    `apiDispatch('finance.transactions.record', {
+      program_id: '${prgId}',
+      budget_item_id: '${newBudgetId}',
+      transaction_date: '2026-07-02T00:00:00.000Z',
+      amount: 100000,
+      description: 'Pembayaran v2'
+    }, '${fToken}')`,
+    ctx
+  );
+  assert.equal(trxNew.ok, true);
+  assert.equal(trxNew.data.transaction.transaction_date, '2026-07-02');
+
+  // 4. P0-2: Selesaikan program, simpan evaluasi dengan attachment_id, lalu edit teks tanpa attachment_id -> attachment_id tetap terjaga!
+  vm.runInContext(
+    `apiDispatch('monitoring.updateProgress', { program_id: '${prgId}', status: 'Selesai', progress_percent: 100, note: 'Selesai' }, '${pToken}')`,
+    ctx
+  );
+  const ev1 = vm.runInContext(
+    `apiDispatch('evaluations.save', {
+      program_id: '${prgId}',
+      evaluation_status: 'Dalam Proses',
+      execution_result: 'Berjalan baik',
+      attachment_id: 'ATT-KEEP-001'
+    }, '${pToken}')`,
+    ctx
+  );
+  assert.equal(ev1.ok, true);
+  assert.equal(ev1.data.evaluation.attachment_id, 'ATT-KEEP-001');
+
+  const ev2 = vm.runInContext(
+    `apiDispatch('evaluations.save', {
+      program_id: '${prgId}',
+      evaluation_status: 'Selesai Dievaluasi',
+      execution_result: 'Berjalan sangat baik (revisi teks)',
+      recommendations: 'Pertahankan'
+    }, '${pToken}')`,
+    ctx
+  );
+  assert.equal(ev2.ok, true);
+  assert.equal(ev2.data.evaluation.attachment_id, 'ATT-KEEP-001');
+
+  // 5. P1-1: Data Version Stamp short-circuit pada app.bootstrap({ knownVersion })
+  const boot1 = vm.runInContext(`apiDispatch('app.bootstrap', { fresh: false }, '${pToken}')`, ctx);
+  assert.equal(boot1.ok, true);
+  assert.ok(boot1.data.dataVersion);
+  const ver1 = boot1.data.dataVersion;
+
+  const bootUnchanged = vm.runInContext(
+    `apiDispatch('app.bootstrap', { fresh: false, knownVersion: '${ver1}' }, '${pToken}')`,
+    ctx
+  );
+  assert.equal(bootUnchanged.ok, true);
+  assert.equal(bootUnchanged.data.unchanged, true);
+  assert.equal(bootUnchanged.data.dataVersion, ver1);
+
+  // Setelah ada mutasi baru, knownVersion lama langsung memicu snapshot baru
+  vm.runInContext(
+    `apiDispatch('finance.submitReview', { program_id: '${prgId}', review_status: 'Sudah Diperiksa', note: 'Sesuai v2' }, '${fToken}')`,
+    ctx
+  );
+  const bootChanged = vm.runInContext(
+    `apiDispatch('app.bootstrap', { fresh: false, knownVersion: '${ver1}' }, '${pToken}')`,
+    ctx
+  );
+  assert.equal(bootChanged.ok, true);
+  assert.notEqual(bootChanged.data.unchanged, true);
+  assert.notEqual(bootChanged.data.dataVersion, ver1);
+  assert.ok(Array.isArray(bootChanged.data.programs));
+
+  // 6. P1-5: AuditService redaksi bersarang & ReportService anti CSV formula injection
+  vm.runInContext(
+    `AuditService.log({ id: 'USR-1', email: 'a@b.c', role_code: 'ADMIN' }, 'TEST_NESTED', 'users', 'U1', '', { safe: 'ok', nested: { password: 'rahasia123', token: 'tok999' } })`,
+    ctx
+  );
+  const latestAudit = vm.runInContext(`AuditService.list({ id: 'USR-1', is_active: true, permissions: ['audit.view'] }, { action: 'TEST_NESTED', limit: 1 })[0]`, ctx);
+  assert.equal(latestAudit.after_json.includes('rahasia123'), false);
+  assert.equal(latestAudit.after_json.includes('tok999'), false);
+  assert.equal(latestAudit.after_json.includes('[REDACTED]'), true);
+
+  const csvExp = vm.runInContext(
+    `apiDispatch('reports.export', { report_type: 'programs', format: 'csv' }, '${admToken}')`,
+    ctx
+  );
+  assert.equal(csvExp.ok, true);
+  assert.equal(csvExp.data.content.includes("'=SUM(A1:A2)"), true);
+});

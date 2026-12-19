@@ -25,6 +25,12 @@ var FinanceService = (function () {
 
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+  function normalizeYmd(val) {
+    var s = Utils.cleanString(val);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(s)) s = s.substring(0, 10);
+    return s;
+  }
+
   function buildUserNameMap() {
     var map = {};
     var users = UserRepository.findAllUsers();
@@ -125,7 +131,7 @@ var FinanceService = (function () {
     }
 
     return Database.withLock(function () {
-      var program = ProgramRepository.findById(programId);
+      var program = ProgramRepository.findById(programId, { bypassCache: true });
       if (!program) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
       }
@@ -232,7 +238,7 @@ var FinanceService = (function () {
     var data = payload || {};
     var programId = Utils.cleanString(data.program_id);
     var budgetItemId = Utils.cleanString(data.budget_item_id);
-    var trxDate = Utils.cleanString(data.transaction_date);
+    var trxDate = normalizeYmd(data.transaction_date);
     var amount = Utils.toNumber(data.amount, 0);
     var description = Utils.cleanString(data.description);
     var attachmentId = Utils.cleanString(data.attachment_id);
@@ -251,7 +257,7 @@ var FinanceService = (function () {
     }
 
     return Database.withLock(function () {
-      var program = ProgramRepository.findById(programId);
+      var program = ProgramRepository.findById(programId, { bypassCache: true });
       if (!program) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
       }
@@ -262,11 +268,17 @@ var FinanceService = (function () {
         );
       }
 
-      var budgetItem = Database.findById(Schema.SHEETS.PROGRAM_BUDGETS, budgetItemId);
+      var budgetItem = Database.findById(Schema.SHEETS.PROGRAM_BUDGETS, budgetItemId, { bypassCache: true });
       if (!budgetItem || budgetItem.program_id !== programId) {
         throw Response.createError(
           Response.CODES.VALIDATION_ERROR,
           'Komponen anggaran tidak ditemukan atau tidak sesuai dengan program terpilih.'
+        );
+      }
+      if (!Utils.toBoolean(budgetItem.is_active)) {
+        throw Response.createError(
+          Response.CODES.CONFLICT,
+          'Komponen anggaran ini sudah tidak aktif (versi anggaran lama). Pilih komponen anggaran versi terbaru.'
         );
       }
 
@@ -314,14 +326,14 @@ var FinanceService = (function () {
     }
 
     return Database.withLock(function () {
-      var existing = Database.findById(Schema.SHEETS.BUDGET_TRANSACTIONS, id);
+      var existing = Database.findById(Schema.SHEETS.BUDGET_TRANSACTIONS, id, { bypassCache: true });
       if (!existing) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Transaksi "' + id + '" tidak ditemukan.');
       }
 
       var patch = {};
       if (data.transaction_date !== undefined) {
-        var d = Utils.cleanString(data.transaction_date);
+        var d = normalizeYmd(data.transaction_date);
         if (!DATE_RE.test(d)) {
           throw Response.createError(Response.CODES.VALIDATION_ERROR, 'Tanggal transaksi wajib format YYYY-MM-DD.');
         }

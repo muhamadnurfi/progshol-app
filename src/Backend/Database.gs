@@ -12,6 +12,7 @@ var Database = (function () {
   var DEFAULT_LOCK_TIMEOUT_MS = 15000;
   var MAX_CACHE_BYTES = 90000; // Batas aman di bawah limit 100 KB per key CacheService GAS
   var CACHE_PREFIX = 'PROGSHOL_TBL_V1_';
+  var DATA_VERSION_KEY = 'PROGSHOL_DATA_VERSION_V1';
 
   var MASTER_TABLES = {
     roles: 300,
@@ -25,6 +26,7 @@ var Database = (function () {
   var ssHandle = null;
   var memoCache = {};
   var lockDepth = 0;
+  var versionSeq = 0;
 
   function getSpreadsheet() {
     if (ssHandle) return ssHandle;
@@ -70,6 +72,55 @@ var Database = (function () {
       }
     } catch (e) {}
     return null;
+  }
+
+  function getScriptPropsSafe() {
+    try {
+      if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+        return PropertiesService.getScriptProperties();
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /**
+   * Mengembalikan stempel versi mutasi data terakhir (untuk sinkronisasi ringan tanpa baca Sheets saat idle).
+   * @returns {string}
+   */
+  function getDataVersion() {
+    var cache = getScriptCacheSafe();
+    if (cache) {
+      try {
+        var cached = cache.get(DATA_VERSION_KEY);
+        if (cached) return cached;
+      } catch (e) {}
+    }
+    var props = getScriptPropsSafe();
+    var stored = '';
+    if (props) {
+      try { stored = props.getProperty(DATA_VERSION_KEY) || ''; } catch (e) {}
+    }
+    if (!stored) {
+      stored = 'v0';
+    }
+    if (cache) {
+      try { cache.put(DATA_VERSION_KEY, stored, 21600); } catch (e) {}
+    }
+    return stored;
+  }
+
+  function bumpDataVersion() {
+    versionSeq++;
+    var nextVer = String(Date.now()) + '_' + versionSeq;
+    var cache = getScriptCacheSafe();
+    if (cache) {
+      try { cache.put(DATA_VERSION_KEY, nextVer, 21600); } catch (e) {}
+    }
+    var props = getScriptPropsSafe();
+    if (props) {
+      try { props.setProperty(DATA_VERSION_KEY, nextVer); } catch (e) {}
+    }
+    return nextVer;
   }
 
   function getCacheTtl(sheetName) {
@@ -402,26 +453,59 @@ var Database = (function () {
 
     return withLock(function () {
       var table = Schema.getTable(sheetName);
-      var raw = readSheetRaw(sheetName);
+      var uniqueCols = table.unique || [];
+      var hasOnlyPkUnique =
+        uniqueCols.length === 0 ||
+        (uniqueCols.length === 1 && uniqueCols[0] === table.primaryKey);
+
+      var allAutoIds = true;
+      for (var c = 0; c < records.length; c++) {
+        if (records[c] && Utils.cleanString(records[c][table.primaryKey])) {
+          allAutoIds = false;
+          break;
+        }
+      }
+
       var now = Utils.nowIso();
       var preparedList = [];
-      var existingAndNew = raw.rows.slice();
+      var sheet;
+      var headers;
 
-      for (var i = 0; i < records.length; i++) {
-        var prepared = prepareRecordForInsert(sheetName, records[i], now);
-        validateUniqueAgainstRows(table, prepared, existingAndNew, null);
-        preparedList.push(prepared);
-        existingAndNew.push(prepared);
+      if (hasOnlyPkUnique && allAutoIds) {
+        // Fast-path O(1): lewati full-sheet scan (penting untuk audit_logs & tabel transaksional besar)
+        sheet = getSheet(sheetName);
+        var lastCol = sheet.getLastColumn();
+        headers = lastCol > 0
+          ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return Utils.cleanString(h); })
+          : Schema.getColumns(sheetName);
+        for (var f = 0; f < records.length; f++) {
+          var prepFast = prepareRecordForInsert(sheetName, records[f], now);
+          validateUniqueAgainstRows(table, prepFast, preparedList, null);
+          preparedList.push(prepFast);
+        }
+      } else {
+        var raw = readSheetRaw(sheetName);
+        sheet = raw.sheet;
+        headers = raw.headers;
+        var existingAndNew = raw.rows.slice();
+
+        for (var i = 0; i < records.length; i++) {
+          var prepared = prepareRecordForInsert(sheetName, records[i], now);
+          validateUniqueAgainstRows(table, prepared, existingAndNew, null);
+          preparedList.push(prepared);
+          existingAndNew.push(prepared);
+        }
       }
 
       var matrix = preparedList.map(function (rec) {
-        return toOrderedRowByHeaders(rec, raw.headers);
+        return toOrderedRowByHeaders(rec, headers);
       });
 
-      var startRow = Math.max(2, raw.sheet.getLastRow() + 1);
-      raw.sheet.getRange(startRow, 1, matrix.length, raw.headers.length).setValues(matrix);
+      var startRow = Math.max(2, sheet.getLastRow() + 1);
+      sheet.getRange(startRow, 1, matrix.length, headers.length).setValues(matrix);
       flushSpreadsheetSafe();
       invalidateCache(sheetName);
+      bumpDataVersion();
       return cloneRows(preparedList);
     });
   }
@@ -512,11 +596,107 @@ var Database = (function () {
       sheet.getRange(targetRowNumber, 1, 1, headers.length).setValues([updatedRow]);
       flushSpreadsheetSafe();
       invalidateCache(sheetName);
+      bumpDataVersion();
 
       return {
         before: Object.assign({}, beforeObj),
         after: Object.assign({}, afterObj)
       };
+    });
+  }
+
+  /**
+   * Memperbarui seluruh baris yang cocok dengan filter dalam 1 kali operasi batch (1 read, 1 write, 1 flush).
+   * @param {string} sheetName
+   * @param {Object|Function} predicateOrFilter
+   * @param {Object} patch
+   * @returns {Array<{ before: Object, after: Object }>}
+   */
+  function updateWhere(sheetName, predicateOrFilter, patch) {
+    var table = Schema.getTable(sheetName);
+    if (table.appendOnly) {
+      throw Response.createError(
+        Response.CODES.FORBIDDEN,
+        'Tabel "' + sheetName + '" bersifat append-only dan data historisnya tidak dapat diubah.'
+      );
+    }
+
+    return withLock(function () {
+      var sheet = getSheet(sheetName);
+      var lastRow = sheet.getLastRow();
+      var lastCol = sheet.getLastColumn();
+      if (lastRow <= 1 || lastCol === 0) return [];
+
+      var matrix = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+      var headers = matrix[0].map(function (h) { return Utils.cleanString(h); });
+      var patchKeys = Object.keys(patch || {});
+      var hasUpdatedAt = table.columns.indexOf('updated_at') !== -1;
+      var now = Utils.nowIso();
+
+      var allRows = [];
+      var rowMeta = [];
+      for (var r = 1; r < matrix.length; r++) {
+        var rowArr = matrix[r];
+        var hasVal = false;
+        for (var c = 0; c < rowArr.length; c++) {
+          if (rowArr[c] !== '' && rowArr[c] !== null && rowArr[c] !== undefined) {
+            hasVal = true;
+            break;
+          }
+        }
+        if (!hasVal) {
+          rowMeta.push({ empty: true, sheetRow: r + 1 });
+          continue;
+        }
+        var obj = Schema.fromRowArray(sheetName, rowArr, headers);
+        allRows.push(obj);
+        rowMeta.push({ empty: false, sheetRow: r + 1, matrixIdx: r, obj: obj });
+      }
+
+      var changes = [];
+      var minSheetRow = Infinity;
+      var maxSheetRow = -1;
+
+      for (var m = 0; m < rowMeta.length; m++) {
+        var meta = rowMeta[m];
+        if (meta.empty || !matchesFilter(meta.obj, predicateOrFilter)) continue;
+
+        var beforeObj = Object.assign({}, meta.obj);
+        var afterObj = Object.assign({}, meta.obj);
+        for (var k = 0; k < patchKeys.length; k++) {
+          var key = patchKeys[k];
+          if (key === table.primaryKey || key === 'created_at') continue;
+          if (table.columns.indexOf(key) !== -1) {
+            afterObj[key] = patch[key] === undefined || patch[key] === null ? '' : patch[key];
+          }
+        }
+        if (hasUpdatedAt) {
+          afterObj.updated_at = now;
+        }
+
+        validateRequired(table, afterObj);
+        validateUniqueAgainstRows(table, afterObj, allRows, Utils.cleanString(afterObj[table.primaryKey]));
+
+        // Perbarui referensi di allRows agar cek unik baris selanjutnya akurat
+        var allIdx = allRows.indexOf(meta.obj);
+        if (allIdx !== -1) allRows[allIdx] = afterObj;
+        meta.obj = afterObj;
+        matrix[meta.matrixIdx] = toOrderedRowByHeaders(afterObj, headers);
+
+        if (meta.sheetRow < minSheetRow) minSheetRow = meta.sheetRow;
+        if (meta.sheetRow > maxSheetRow) maxSheetRow = meta.sheetRow;
+        changes.push({ before: beforeObj, after: afterObj });
+      }
+
+      if (changes.length > 0) {
+        var spanMatrix = matrix.slice(minSheetRow - 1, maxSheetRow);
+        sheet.getRange(minSheetRow, 1, spanMatrix.length, headers.length).setValues(spanMatrix);
+        flushSpreadsheetSafe();
+        invalidateCache(sheetName);
+        bumpDataVersion();
+      }
+
+      return changes;
     });
   }
 
@@ -558,6 +738,7 @@ var Database = (function () {
           safeDeleteSheetRow(sheet, r + 1, headers.length);
           flushSpreadsheetSafe();
           invalidateCache(sheetName);
+          bumpDataVersion();
           return deleted;
         }
       }
@@ -606,6 +787,7 @@ var Database = (function () {
       if (rowsToDelete.length > 0) {
         flushSpreadsheetSafe();
         invalidateCache(sheetName);
+        bumpDataVersion();
       }
       return rowsToDelete.length;
     });
@@ -631,8 +813,11 @@ var Database = (function () {
     insert: insert,
     insertMany: insertMany,
     updateById: updateById,
+    updateWhere: updateWhere,
     deleteById: deleteById,
     deleteWhere: deleteWhere,
+    getDataVersion: getDataVersion,
+    bumpDataVersion: bumpDataVersion,
     clearCache: invalidateCache,
     clearTransactionalCache: invalidateTransactionalCache,
     resetConnection: resetConnection

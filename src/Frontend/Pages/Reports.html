@@ -70,8 +70,11 @@
         render(container, ctx);
       });
 
-      document.getElementById('btn-export-excel').addEventListener('click', function () {
+      var excelBtn = document.getElementById('btn-export-excel');
+      excelBtn.addEventListener('click', function () {
         if (window.WorkPlan.api.isGasRuntime()) {
+          excelBtn.disabled = true;
+          excelBtn.textContent = 'Mengekspor...';
           var reportType = activeTab === 'budget' ? 'budgets' : (activeTab === 'evaluation' ? 'evaluations' : 'programs');
           window.WorkPlan.api
             .call('reports.export', {
@@ -84,15 +87,22 @@
               ui.downloadTextFile(res.content, res.mime_type, res.file_name);
               ui.toast('Laporan CSV diekspor & diarsipkan di Drive Exports/.', 'success');
             })
-            .catch(function (err) { ui.toast(err.message || 'Gagal mengekspor CSV.', 'error'); });
+            .catch(function (err) { ui.toast(err.message || 'Gagal mengekspor CSV.', 'error'); })
+            .finally(function () {
+              excelBtn.disabled = false;
+              excelBtn.textContent = 'Ekspor Excel (CSV)';
+            });
           return;
         }
         exportCsv(programs, store, ctx.workYearName);
         ui.toast('Laporan berhasil diekspor ke format CSV/Excel.', 'success');
       });
 
-      document.getElementById('btn-export-pdf').addEventListener('click', function () {
+      var pdfBtn = document.getElementById('btn-export-pdf');
+      pdfBtn.addEventListener('click', function () {
         if (window.WorkPlan.api.isGasRuntime()) {
+          pdfBtn.disabled = true;
+          pdfBtn.textContent = 'Mengekspor...';
           var reportType = activeTab === 'budget' ? 'budgets' : (activeTab === 'evaluation' ? 'evaluations' : 'programs');
           window.WorkPlan.api
             .call('reports.export', {
@@ -105,7 +115,11 @@
               ui.downloadBase64File(res.base64_data, res.mime_type, res.file_name);
               ui.toast('Laporan PDF diekspor & diarsipkan di Drive Exports/.', 'success');
             })
-            .catch(function (err) { ui.toast(err.message || 'Gagal mengekspor PDF.', 'error'); });
+            .catch(function (err) { ui.toast(err.message || 'Gagal mengekspor PDF.', 'error'); })
+            .finally(function () {
+              pdfBtn.disabled = false;
+              pdfBtn.textContent = 'Ekspor PDF / Cetak';
+            });
           return;
         }
         window.print();
@@ -174,17 +188,24 @@
       );
     }
 
+    function csvCell(val) {
+      var str = val === null || val === undefined ? '' : String(val);
+      if (/^[\s]*[=+\-@]/.test(str)) str = "'" + str;
+      if (/[",\r\n]/.test(str)) return '"' + str.replace(/"/g, '""') + '"';
+      return str;
+    }
+
     function exportCsv(programs, store, yearLabel) {
       var header = ['ID', 'Nama Program', 'Divisi', 'PIC', 'Status', 'Progres (%)', 'Anggaran Diajukan', 'Anggaran Disetujui', 'Realisasi', 'Sisa'];
-      var lines = [header.join(',')];
+      var lines = [header.map(csvCell).join(',')];
       programs.forEach(function (p) {
         var prop = store.calcBudgetTotal(p.budgets);
         var appr = Number(p.approvedBudgetTotal) || 0;
         var real = store.getRealizationTotal(p.id);
-        var cols = [p.id, '"' + p.name.replace(/"/g, '""') + '"', '"' + store.getDivisionName(p.divisionId) + '"', '"' + p.picName + '"', p.status, p.progress, prop, appr, real, Math.max(0, appr - real)];
-        lines.push(cols.join(','));
+        var cols = [p.id, p.name, store.getDivisionName(p.divisionId), p.picName, p.status, p.progress, prop, appr, real, Math.max(0, appr - real)];
+        lines.push(cols.map(csvCell).join(','));
       });
-      var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;

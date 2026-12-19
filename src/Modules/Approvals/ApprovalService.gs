@@ -125,7 +125,7 @@ var ApprovalService = (function () {
     }
 
     return Database.withLock(function () {
-      var program = ProgramRepository.findById(programId);
+      var program = ProgramRepository.findById(programId, { bypassCache: true });
       if (!program) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
       }
@@ -146,7 +146,7 @@ var ApprovalService = (function () {
       if (decision === Config.PROGRAM_STATUS.DISETUJUI) {
         var activeBudgets = Database.findWhere(Schema.SHEETS.PROGRAM_BUDGETS, function (b) {
           return b.program_id === programId && Utils.toBoolean(b.is_active);
-        });
+        }, { bypassCache: true });
         if (!activeBudgets.length) {
           throw Response.createError(
             Response.CODES.VALIDATION_ERROR,

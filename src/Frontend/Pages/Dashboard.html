@@ -247,7 +247,7 @@
         });
       }
 
-      renderCharts(allPrograms, programs, byStatus, store);
+      renderCharts(allPrograms, programs, byStatus, store, user);
     }
 
     function kpiCard(label, value, sub, accent) {
@@ -324,21 +324,26 @@
       );
     }
 
-    function renderCharts(allPrograms, scopedPrograms, byStatus, store) {
+    function renderCharts(allPrograms, scopedPrograms, byStatus, store, user) {
       if (typeof Chart === 'undefined') return;
       Chart.defaults.font.family = "'Lexend Deca', sans-serif";
       Chart.defaults.color = '#123B36';
 
       var ctx1 = document.getElementById('chart-division-budget');
       if (ctx1) {
-        var divLabels = store.data.divisions.map(function (d) { return d.name; });
-        var approvedData = store.data.divisions.map(function (d) {
-          return allPrograms
+        var isDivUser = user && user.role === 'USER_DIVISI';
+        var chartDivs = isDivUser
+          ? store.data.divisions.filter(function (d) { return d.id === user.divisionId; })
+          : store.data.divisions;
+        var chartSource = isDivUser ? scopedPrograms : allPrograms;
+        var divLabels = chartDivs.map(function (d) { return d.name; });
+        var approvedData = chartDivs.map(function (d) {
+          return chartSource
             .filter(function (p) { return p.divisionId === d.id; })
             .reduce(function (s, p) { return s + (Number(p.approvedBudgetTotal) || 0); }, 0) / 1000000;
         });
-        var realizedData = store.data.divisions.map(function (d) {
-          return allPrograms
+        var realizedData = chartDivs.map(function (d) {
+          return chartSource
             .filter(function (p) { return p.divisionId === d.id; })
             .reduce(function (s, p) { return s + store.getRealizationTotal(p.id); }, 0) / 1000000;
         });

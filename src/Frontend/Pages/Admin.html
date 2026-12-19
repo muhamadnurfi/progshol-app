@@ -104,7 +104,7 @@
             }
             if (window.WorkPlan.api.isGasRuntime()) {
               var btn = document.getElementById('nu-save');
-              if (btn) btn.disabled = true;
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
               window.WorkPlan.api
                 .call('users.create', {
                   full_name: name,
@@ -115,12 +115,14 @@
                   can_approve_as_keimaman: canApprove
                 })
                 .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
                   ui.closeModal();
                   ui.toast('Pengguna "' + name + '" ditambahkan.', 'success');
-                  return window.WorkPlan.app.refreshFromServer();
                 })
                 .catch(function (err) {
-                  if (btn) btn.disabled = false;
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Pengguna'; }
                   ui.toast(err.message || 'Gagal menambah pengguna.', 'error');
                 });
               return;

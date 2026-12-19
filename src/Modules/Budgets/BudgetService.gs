@@ -152,17 +152,17 @@ var BudgetService = (function () {
       throw Response.createError(Response.CODES.VALIDATION_ERROR, 'ID program wajib diisi.');
     }
 
-    var program = ProgramRepository.findById(programId);
-    if (!program) {
-      throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
-    }
-
-    Authorization.requireCanManageProgram(actor, program);
-    ProgramValidation.requireEditableStatus(program);
-
     var validated = ProgramValidation.validateBudgetItems(data.items || data.budgets, true);
 
     Database.withLock(function () {
+      var program = ProgramRepository.findById(programId, { bypassCache: true });
+      if (!program) {
+        throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
+      }
+
+      Authorization.requireCanManageProgram(actor, program);
+      ProgramValidation.requireEditableStatus(program);
+
       var prevTotal = Utils.toNumber(program.proposed_budget_total, 0);
       ProgramRepository.replaceInitialBudgets(programId, validated.items);
       Database.updateById(Schema.SHEETS.PROGRAMS, programId, {

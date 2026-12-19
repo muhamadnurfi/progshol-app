@@ -131,7 +131,7 @@ var BudgetRevisionService = (function () {
     var validated = ProgramValidation.validateBudgetItems(data.items || data.budgets, true);
 
     return Database.withLock(function () {
-      var program = ProgramRepository.findById(programId);
+      var program = ProgramRepository.findById(programId, { bypassCache: true });
       if (!program) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
       }
@@ -236,7 +236,7 @@ var BudgetRevisionService = (function () {
         );
       }
 
-      var program = ProgramRepository.findById(revision.program_id);
+      var program = ProgramRepository.findById(revision.program_id, { bypassCache: true });
       if (!program) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Program terkait revisi tidak ditemukan.');
       }
@@ -258,14 +258,14 @@ var BudgetRevisionService = (function () {
         var validated = ProgramValidation.validateBudgetItems(newItems, true);
         var newVer = Utils.toNumber(revision.to_version, Utils.toNumber(program.active_budget_version, 1) + 1);
 
-        // Nonaktifkan komponen versi sebelumnya tanpa menghapusnya (BR-13)
-        var oldActiveRows = Database.findWhere(Schema.SHEETS.PROGRAM_BUDGETS, function (b) {
-          return b.program_id === revision.program_id && Utils.toBoolean(b.is_active);
-        }, { bypassCache: true });
-
-        for (var i = 0; i < oldActiveRows.length; i++) {
-          Database.updateById(Schema.SHEETS.PROGRAM_BUDGETS, oldActiveRows[i].id, { is_active: false });
-        }
+        // Nonaktifkan seluruh komponen versi sebelumnya dalam 1 kali batch update (BR-13)
+        Database.updateWhere(
+          Schema.SHEETS.PROGRAM_BUDGETS,
+          function (b) {
+            return b.program_id === revision.program_id && Utils.toBoolean(b.is_active);
+          },
+          { is_active: false }
+        );
 
         // Batch-insert komponen versi baru sebagai anggaran aktif
         var newRows = validated.items.map(function (it) {

@@ -14,25 +14,42 @@ var AuditService = (function () {
     token: true
   };
 
+  var MAX_AUDIT_CELL_CHARS = 10000;
+
+  function sanitizeDeep(val, depth) {
+    if (val === null || val === undefined) return '';
+    if (typeof val !== 'object') return val;
+    if (depth > 5) return '[TRUNCATED]';
+    if (Array.isArray(val)) {
+      return val.map(function (item) { return sanitizeDeep(item, depth + 1); });
+    }
+    var clean = {};
+    var keys = Object.keys(val);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (SENSITIVE_KEYS[k]) {
+        clean[k] = '[REDACTED]';
+      } else {
+        clean[k] = sanitizeDeep(val[k], depth + 1);
+      }
+    }
+    return clean;
+  }
+
   function sanitizeValue(val) {
     if (val === null || val === undefined || val === '') return '';
+    var out;
     if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
-      return String(val);
+      out = String(val);
+    } else if (typeof val === 'object') {
+      out = JSON.stringify(sanitizeDeep(val, 0));
+    } else {
+      out = String(val);
     }
-    if (typeof val === 'object') {
-      var clean = Array.isArray(val) ? [] : {};
-      var keys = Object.keys(val);
-      for (var i = 0; i < keys.length; i++) {
-        var k = keys[i];
-        if (SENSITIVE_KEYS[k]) {
-          clean[k] = '[REDACTED]';
-        } else {
-          clean[k] = val[k];
-        }
-      }
-      return JSON.stringify(clean);
+    if (out.length > MAX_AUDIT_CELL_CHARS) {
+      return out.substring(0, MAX_AUDIT_CELL_CHARS) + '...[TRUNCATED]';
     }
-    return String(val);
+    return out;
   }
 
   /**

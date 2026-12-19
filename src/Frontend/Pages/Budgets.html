@@ -87,6 +87,15 @@
       });
     }
 
+    function canRequestRevision(user, program) {
+      if (!user || !program) return false;
+      if (['Disetujui', 'Berlangsung'].indexOf(program.status) === -1) return false;
+      if (user.role === 'ADMIN') return true;
+      if (user.role === 'KEIMAMAN' && program.divisionId === 'DIV-KEIMAMAN') return true;
+      if (user.role === 'USER_DIVISI' && program.divisionId === user.divisionId) return true;
+      return false;
+    }
+
     function renderBudgetOverview(list, user, store, ui) {
       if (!list.length) {
         return '<div class="wp-card"><div class="wp-empty"><strong>Belum ada data anggaran</strong></div></div>';
@@ -99,7 +108,7 @@
             var approved = Number(p.approvedBudgetTotal) || 0;
             var realized = store.getRealizationTotal(p.id);
             var rem = approved > 0 ? approved - realized : 0;
-            var canReqRev = ['Disetujui', 'Berlangsung'].indexOf(p.status) !== -1 && (user.role === 'ADMIN' || user.role === 'USER_DIVISI' || user.role === 'KEIMAMAN');
+            var canReqRev = canRequestRevision(user, p);
             return (
               '<tr>' +
                 '<td><strong>' + ui.escapeHtml(p.name) + '</strong><div class="wp-help-text">' + ui.escapeHtml(store.getDivisionName(p.divisionId)) + ' · ' + p.budgets.length + ' komponen</div></td>' +
@@ -144,7 +153,14 @@
 
     function renderRealizations(scopedPrograms, approvedPrograms, canRecord, store, ui) {
       var scopedIds = scopedPrograms.map(function (p) { return p.id; });
-      var trxList = store.data.transactions.filter(function (t) { return scopedIds.indexOf(t.programId) !== -1; });
+      var trxList = store.data.transactions
+        .filter(function (t) { return scopedIds.indexOf(t.programId) !== -1; })
+        .slice()
+        .sort(function (a, b) {
+          var byDate = String(b.date || '').localeCompare(String(a.date || ''));
+          if (byDate !== 0) return byDate;
+          return String(b.id || '').localeCompare(String(a.id || ''));
+        });
 
       return (
         '<div class="wp-card">' +
@@ -155,7 +171,7 @@
           '<div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
             '<thead><tr><th>Tanggal</th><th>Program</th><th>Komponen</th><th>Deskripsi Pengeluaran</th><th>Bukti</th><th class="text-right">Nominal</th></tr></thead><tbody>' +
             (trxList.length
-              ? trxList.slice().reverse().map(function (t) {
+              ? trxList.map(function (t) {
                   var prog = store.data.programs.find(function (p) { return p.id === t.programId; });
                   return (
                     '<tr>' +
@@ -204,16 +220,18 @@
             }
             if (window.WorkPlan.api.isGasRuntime()) {
               var btn = document.getElementById('fr-save');
-              if (btn) btn.disabled = true;
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
               window.WorkPlan.api
                 .call('finance.submitReview', { program_id: p.id, review_status: status, note: note })
                 .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
                   ui.closeModal();
                   ui.toast('Catatan pemeriksaan Keuangan berhasil disimpan.', 'success');
-                  return window.WorkPlan.app.refreshFromServer();
                 })
                 .catch(function (err) {
-                  if (btn) btn.disabled = false;
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Catatan Pemeriksaan'; }
                   ui.toast(err.message || 'Gagal menyimpan pemeriksaan.', 'error');
                 });
               return;
@@ -255,11 +273,13 @@
           '</div>' +
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Komponen Anggaran <span class="req">*</span></label><select class="wp-select" id="trx-item"></select></div>' +
-            '<div class="wp-form-group"><label class="wp-label">Tanggal Transaksi <span class="req">*</span></label><input type="date" class="wp-input" id="trx-date" value="2026-12-18" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Tanggal Transaksi <span class="req">*</span></label><input type="date" class="wp-input" id="trx-date" value="' + ui.todayYmd() + '" /></div>' +
           '</div>' +
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Nominal (Rp) <span class="req">*</span></label><input type="number" min="1" step="1000" class="wp-input" id="trx-amount" placeholder="Contoh: 500000" /></div>' +
-            '<div class="wp-form-group"><label class="wp-label">Bukti / Kwitansi (Opsional, maks. 5 MB)</label><input type="file" class="wp-input" id="trx-file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" /><input class="wp-input" id="trx-attach" style="margin-top:6px;" placeholder="Atau tulis nama file (Mode Preview)" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Bukti / Kwitansi (Opsional, maks. 5 MB)</label><input type="file" class="wp-input" id="trx-file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" />' +
+              (!window.WorkPlan.api.isGasRuntime() ? '<input class="wp-input" id="trx-attach" style="margin-top:6px;" placeholder="Atau tulis nama file (Mode Preview)" />' : '') +
+            '</div>' +
           '</div>' +
           '<div class="wp-form-group"><label class="wp-label">Deskripsi Pengeluaran <span class="req">*</span></label><textarea class="wp-textarea" id="trx-desc" placeholder="Uraian pengeluaran sesuai bukti transaksi..."></textarea></div>',
         footerHtml:
@@ -291,7 +311,7 @@
             }
             if (window.WorkPlan.api.isGasRuntime()) {
               var btn = document.getElementById('trx-save');
-              if (btn) btn.disabled = true;
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
               var fileInp = document.getElementById('trx-file');
               var fileObj = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
               var uploadPromise = fileObj
@@ -319,12 +339,14 @@
                   });
                 })
                 .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
                   ui.closeModal();
                   ui.toast('Realisasi sebesar ' + ui.formatRupiah(amount) + ' berhasil dicatat.', 'success');
-                  return window.WorkPlan.app.refreshFromServer();
                 })
                 .catch(function (err) {
-                  if (btn) btn.disabled = false;
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Realisasi'; }
                   ui.toast(err.message || 'Gagal mencatat realisasi.', 'error');
                 });
               return;
@@ -350,13 +372,16 @@
       });
     }
 
-    function openRequestRevisionModal(programId) {
+    function openRequestRevisionModal(programId, ctxOverride) {
       var store = window.WorkPlan.mockStore;
       var ui = window.WorkPlan.ui;
+      var activeCtx = ctxOverride || currentCtx;
       var p = store.data.programs.find(function (x) { return x.id === programId; });
       if (!p) return;
 
-      var draftItems = p.budgets.map(function (b) { return Object.assign({}, b); });
+      var draftItems = (p.budgets && p.budgets.length)
+        ? p.budgets.map(function (b) { return Object.assign({}, b); })
+        : [{ id: 'TMP-REV-1', name: '', description: '', qty: 1, unit: 'paket', unitPrice: 0 }];
       var oldTotal = p.approvedBudgetTotal || store.calcBudgetTotal(p.budgets);
 
       ui.openModal({
@@ -365,87 +390,129 @@
           '<div class="wp-alert wp-alert-warning">Anggaran lama (<strong>' + ui.formatRupiah(oldTotal) + '</strong>) tetap berlaku sampai revisi disetujui oleh Keimaman (BR-11 & BR-12).</div>' +
           '<div class="wp-form-group"><label class="wp-label">Alasan Pengajuan Revisi <span class="req">*</span></label>' +
           '<textarea class="wp-textarea" id="rev-reason" placeholder="Jelaskan perubahan kebutuhan anggaran secara spesifik..."></textarea></div>' +
-          '<div class="wp-form-group"><label class="wp-label">Rincian Anggaran Baru</label><div id="rev-rows"></div>' +
-          '<div class="wp-budget-total-bar"><span>Total Anggaran Baru</span><span id="rev-new-total">' + ui.formatRupiah(oldTotal) + '</span></div></div>',
+          '<div class="wp-form-group">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+              '<label class="wp-label" style="margin:0;">Rincian Anggaran Baru <span class="req">*</span></label>' +
+              '<button type="button" class="wp-btn wp-btn-secondary wp-btn-sm" id="btn-add-rev-row">+ Tambah Komponen</button>' +
+            '</div>' +
+            '<div id="rev-rows"></div>' +
+            '<div class="wp-budget-total-bar"><span>Total Anggaran Baru</span><span id="rev-new-total">' + ui.formatRupiah(oldTotal) + '</span></div>' +
+          '</div>',
         footerHtml:
           '<button type="button" class="wp-btn wp-btn-secondary" id="rev-req-cancel">Batal</button>' +
           '<button type="button" class="wp-btn wp-btn-primary" id="rev-req-submit">Ajukan Revisi ke Keimaman</button>',
         large: true,
         onMount: function () {
-          var wrap = document.getElementById('rev-rows');
-          wrap.innerHTML = draftItems.map(function (row, idx) {
-            return (
-              '<div class="wp-budget-row-grid" data-idx="' + idx + '">' +
-                '<input class="wp-input wp-input-sm" data-f="name" value="' + ui.escapeHtml(row.name) + '" />' +
-                '<input class="wp-input wp-input-sm" data-f="description" value="' + ui.escapeHtml(row.description) + '" />' +
-                '<input type="number" min="1" class="wp-input wp-input-sm" data-f="qty" value="' + row.qty + '" />' +
-                '<input class="wp-input wp-input-sm" data-f="unit" value="' + ui.escapeHtml(row.unit) + '" />' +
-                '<input type="number" min="0" step="1000" class="wp-input wp-input-sm" data-f="unitPrice" value="' + row.unitPrice + '" />' +
-                '<div class="text-right font-bold" data-rsub="' + idx + '">' + ui.formatRupiah(row.qty * row.unitPrice) + '</div>' +
-                '<div></div>' +
-              '</div>'
-            );
-          }).join('');
+          function renderRevRows() {
+            var wrap = document.getElementById('rev-rows');
+            wrap.innerHTML = draftItems.map(function (row, idx) {
+              return (
+                '<div class="wp-budget-row-grid" data-idx="' + idx + '">' +
+                  '<input class="wp-input wp-input-sm" data-f="name" placeholder="Komponen" value="' + ui.escapeHtml(row.name) + '" />' +
+                  '<input class="wp-input wp-input-sm" data-f="description" placeholder="Keterangan" value="' + ui.escapeHtml(row.description) + '" />' +
+                  '<input type="number" min="1" class="wp-input wp-input-sm" data-f="qty" placeholder="Qty" value="' + row.qty + '" />' +
+                  '<input class="wp-input wp-input-sm" data-f="unit" placeholder="Satuan" value="' + ui.escapeHtml(row.unit) + '" />' +
+                  '<input type="number" min="0" step="1000" class="wp-input wp-input-sm" data-f="unitPrice" placeholder="Harga satuan" value="' + row.unitPrice + '" />' +
+                  '<div class="text-right font-bold" style="font-size:12.5px;" data-rsub="' + idx + '">' + ui.formatRupiah((Number(row.qty) || 0) * (Number(row.unitPrice) || 0)) + '</div>' +
+                  '<button type="button" class="wp-btn wp-btn-ghost wp-btn-sm" data-remove-rev-row="' + idx + '" title="Hapus baris" style="color:var(--wp-danger);padding:4px 8px;">&times;</button>' +
+                '</div>'
+              );
+            }).join('');
 
-          wrap.querySelectorAll('input').forEach(function (inp) {
-            inp.addEventListener('input', function () {
-              var rowEl = inp.closest('[data-idx]');
-              if (!rowEl) return;
-              var idx = Number(rowEl.getAttribute('data-idx'));
-              var f = inp.getAttribute('data-f');
-              draftItems[idx][f] = (f === 'qty' || f === 'unitPrice') ? Number(inp.value) || 0 : inp.value;
-              wrap.querySelector('[data-rsub="' + idx + '"]').textContent = ui.formatRupiah((Number(draftItems[idx].qty) || 0) * (Number(draftItems[idx].unitPrice) || 0));
-              document.getElementById('rev-new-total').textContent = ui.formatRupiah(store.calcBudgetTotal(draftItems));
+            wrap.querySelectorAll('input').forEach(function (inp) {
+              inp.addEventListener('input', function () {
+                var rowEl = inp.closest('[data-idx]');
+                if (!rowEl) return;
+                var idx = Number(rowEl.getAttribute('data-idx'));
+                var f = inp.getAttribute('data-f');
+                draftItems[idx][f] = (f === 'qty' || f === 'unitPrice') ? Number(inp.value) || 0 : inp.value;
+                wrap.querySelector('[data-rsub="' + idx + '"]').textContent = ui.formatRupiah((Number(draftItems[idx].qty) || 0) * (Number(draftItems[idx].unitPrice) || 0));
+                document.getElementById('rev-new-total').textContent = ui.formatRupiah(store.calcBudgetTotal(draftItems));
+              });
             });
+
+            wrap.querySelectorAll('[data-remove-rev-row]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                if (draftItems.length <= 1) {
+                  ui.toast('Minimal harus ada 1 komponen anggaran.', 'warning');
+                  return;
+                }
+                draftItems.splice(Number(btn.getAttribute('data-remove-rev-row')), 1);
+                renderRevRows();
+              });
+            });
+
+            document.getElementById('rev-new-total').textContent = ui.formatRupiah(store.calcBudgetTotal(draftItems));
+          }
+
+          renderRevRows();
+
+          document.getElementById('btn-add-rev-row').addEventListener('click', function () {
+            draftItems.push({ id: 'TMP-REV-' + Date.now(), name: '', description: '', qty: 1, unit: 'paket', unitPrice: 0 });
+            renderRevRows();
           });
 
           document.getElementById('rev-req-cancel').addEventListener('click', ui.closeModal);
           document.getElementById('rev-req-submit').addEventListener('click', function () {
-            var reason = document.getElementById('rev-reason').value.trim();
+            var reason = String(document.getElementById('rev-reason').value || '').trim();
             if (!reason) {
               ui.toast('Alasan pengajuan revisi wajib diisi.', 'error');
               return;
             }
+            var validItems = draftItems.filter(function (it) { return String(it.name || '').trim() !== ''; });
+            if (!validItems.length) {
+              ui.toast('Isi minimal 1 komponen anggaran (BR-09).', 'error');
+              return;
+            }
             if (window.WorkPlan.api.isGasRuntime()) {
               var btn = document.getElementById('rev-req-submit');
-              if (btn) btn.disabled = true;
+              if (btn) { btn.disabled = true; btn.textContent = 'Mengirim...'; }
               window.WorkPlan.api
                 .call('budgetRevisions.request', {
                   program_id: p.id,
                   reason: reason,
-                  items: draftItems.map(function (it) {
-                    return { item_name: it.name, description: it.description, quantity: it.qty, unit: it.unit, unit_price: it.unitPrice };
+                  items: validItems.map(function (it) {
+                    return {
+                      item_name: String(it.name || '').trim(),
+                      description: String(it.description || '').trim(),
+                      quantity: Number(it.qty) || 1,
+                      unit: String(it.unit || '').trim() || 'paket',
+                      unit_price: Number(it.unitPrice) || 0
+                    };
                   })
+                })
+                .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
                 })
                 .then(function () {
                   ui.closeModal();
                   ui.toast('Pengajuan revisi anggaran dikirim ke Keimaman.', 'success');
-                  return window.WorkPlan.app.refreshFromServer();
                 })
                 .catch(function (err) {
-                  if (btn) btn.disabled = false;
+                  if (btn) { btn.disabled = false; btn.textContent = 'Ajukan Revisi ke Keimaman'; }
                   ui.toast(err.message || 'Gagal mengajukan revisi anggaran.', 'error');
                 });
               return;
             }
-            var newTotal = store.calcBudgetTotal(draftItems);
+            var newTotal = store.calcBudgetTotal(validItems);
             var revId = 'REV-' + String(store.data.budgetRevisions.length + 1).padStart(3, '0');
+            var actorUser = activeCtx && activeCtx.user ? activeCtx.user : { id: 'USR', name: 'Pengguna' };
             store.data.budgetRevisions.unshift({
               id: revId,
               programId: p.id,
-              requestedBy: currentCtx.user.id,
-              requestedByName: currentCtx.user.name,
+              requestedBy: actorUser.id,
+              requestedByName: actorUser.name,
               reason: reason,
               oldTotal: oldTotal,
               newTotal: newTotal,
-              newItems: draftItems,
+              newItems: validItems,
               status: 'Menunggu Persetujuan',
               decisionNote: '',
               decidedByName: '',
               createdAt: new Date().toISOString(),
               decidedAt: ''
             });
-            store.addAudit(currentCtx.user, 'BUDGET_REVISION_REQUEST', revId + ' (' + p.id + ')', ui.formatRupiah(oldTotal), ui.formatRupiah(newTotal));
+            store.addAudit(actorUser, 'BUDGET_REVISION_REQUEST', revId + ' (' + p.id + ')', ui.formatRupiah(oldTotal), ui.formatRupiah(newTotal));
             ui.closeModal();
             ui.toast('Pengajuan revisi anggaran ' + revId + ' dikirim ke Keimaman.', 'success');
             window.WorkPlan.app.rerender();
@@ -454,6 +521,9 @@
       });
     }
 
-    return { render: render };
+    return {
+      render: render,
+      openRequestRevisionModal: openRequestRevisionModal
+    };
   })();
 </script>

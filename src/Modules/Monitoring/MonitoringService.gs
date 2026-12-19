@@ -171,7 +171,7 @@ var MonitoringService = (function () {
     }
 
     return Database.withLock(function () {
-      var program = ProgramRepository.findById(programId);
+      var program = ProgramRepository.findById(programId, { bypassCache: true });
       if (!program) {
         throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + programId + '" tidak ditemukan.');
       }

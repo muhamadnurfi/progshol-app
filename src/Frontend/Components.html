@@ -24,6 +24,14 @@
       return neg + 'Rp' + abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
+    function todayYmd() {
+      var d = new Date();
+      var yyyy = d.getFullYear();
+      var mm = String(d.getMonth() + 1).padStart(2, '0');
+      var dd = String(d.getDate()).padStart(2, '0');
+      return yyyy + '-' + mm + '-' + dd;
+    }
+
     function formatDate(dateStr) {
       if (!dateStr) return '-';
       var d = new Date(dateStr);
@@ -325,6 +333,7 @@
     return {
       escapeHtml: escapeHtml,
       formatRupiah: formatRupiah,
+      todayYmd: todayYmd,
       formatDate: formatDate,
       formatDateTime: formatDateTime,
       statusBadge: statusBadge,
@@ -682,8 +691,19 @@
     }
 
     function getLatestReview(programId) {
-      var list = data.budgetReviews.filter(function (r) { return r.programId === programId; });
-      return list.length ? list[list.length - 1] : null;
+      var prog = data.programs.find(function (p) { return p.id === programId; });
+      var activeVer = prog ? (Number(prog.activeBudgetVersion) || 1) : 1;
+      var list = data.budgetReviews.filter(function (r) {
+        if (r.programId !== programId) return false;
+        // BR-08: hanya pemeriksaan pada versi anggaran aktif saat ini yang berlaku
+        if (r.budgetVersion !== undefined && Number(r.budgetVersion) !== activeVer) return false;
+        return true;
+      });
+      if (!list.length) return null;
+      list.sort(function (a, b) {
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      });
+      return list[0];
     }
 
     function getEvaluation(programId) {

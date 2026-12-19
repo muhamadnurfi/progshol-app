@@ -37,6 +37,10 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   assert.equal(html.includes('id="wp-env-banner"'), true, 'Banner penanda environment DEV harus tersedia');
   assert.equal(html.includes('id="env-badge-pill"'), true, 'Badge penanda environment DEV harus tersedia');
   assert.equal(html.includes('data-env="development"'), true);
+  assert.equal(html.includes('data-revise-budget='), true, 'Tombol Revisi Anggaran harus tersedia di halaman Program');
+  assert.equal(html.includes('AUTO_SYNC_INTERVAL_MS = 20000'), true, 'Interval polling auto-sync harus 20 detik');
+  assert.equal(html.includes('knownVersion'), true, 'Auto-sync harus mengirim knownVersion');
+  assert.equal(html.includes('misal: H. Rahmat Hidayat'), false, 'Nama akun demo tidak boleh hardcode di pesan BR-06');
 });
 
 test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua modul halaman', () => {
@@ -124,4 +128,25 @@ test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua
     ctx
   );
   assert.equal(calc, 450000);
+
+  // Verifikasi BR-08: getLatestReview mengabaikan pemeriksaan versi anggaran lama setelah revisi
+  const reviewAfterRevision = vm.runInContext(`
+    (function () {
+      var st = window.WorkPlan.mockStore;
+      st.data.programs.push({ id: 'PRG-VER-TEST', activeBudgetVersion: 2, budgets: [] });
+      st.data.budgetReviews.push({ id: 'BRV-V1', programId: 'PRG-VER-TEST', budgetVersion: 1, status: 'Sudah Diperiksa', createdAt: '2026-05-01T10:00:00Z' });
+      var beforeV2 = st.getLatestReview('PRG-VER-TEST');
+      st.data.budgetReviews.push({ id: 'BRV-V2', programId: 'PRG-VER-TEST', budgetVersion: 2, status: 'Perlu Klarifikasi', createdAt: '2026-06-01T10:00:00Z' });
+      var afterV2 = st.getLatestReview('PRG-VER-TEST');
+      return { beforeV2: beforeV2, afterV2: afterV2 && afterV2.status };
+    })()
+  `, ctx);
+  assert.equal(reviewAfterRevision.beforeV2, null);
+  assert.equal(reviewAfterRevision.afterV2, 'Perlu Klarifikasi');
+
+  // Verifikasi modal revisi anggaran diekspor agar dapat dibuka dari halaman Program User Divisi
+  assert.equal(
+    vm.runInContext('typeof window.WorkPlan.pages.budgets.openRequestRevisionModal', ctx),
+    'function'
+  );
 });

@@ -265,6 +265,7 @@ function buildAppBootstrap(actor, options) {
   return {
     user: actor,
     environment: envInfo,
+    dataVersion: typeof Database.getDataVersion === 'function' ? Database.getDataVersion() : '',
     workYears: workYears,
     divisions: divisions,
     roles: roles,
@@ -306,8 +307,21 @@ function ensureRoutesRegistered() {
   ApiRouter.register('app.bootstrap', {
     isPublic: false,
     handler: function (payload, ctx) {
+      var opts = payload || {};
+      var isFresh = Boolean(opts.fresh);
+      var knownVersion = Utils.cleanString(opts.knownVersion);
+      if (!isFresh && knownVersion && typeof Database.getDataVersion === 'function') {
+        var currentVersion = Database.getDataVersion();
+        if (currentVersion && currentVersion === knownVersion) {
+          return {
+            unchanged: true,
+            dataVersion: currentVersion,
+            syncedAt: Utils.nowIso()
+          };
+        }
+      }
       return buildAppBootstrap(ctx.user, {
-        fresh: Boolean(payload && payload.fresh)
+        fresh: isFresh
       });
     }
   });

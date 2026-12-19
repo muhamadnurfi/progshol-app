@@ -152,6 +152,10 @@ var ReportService = (function () {
 
   function csvEscape(val) {
     var str = val === null || val === undefined ? '' : String(val);
+    // Cegah Excel CSV formula injection untuk sel yang diawali =, +, -, @
+    if (/^[\s]*[=+\-@]/.test(str)) {
+      str = "'" + str;
+    }
     if (/[",\r\n]/.test(str)) {
       return '"' + str.replace(/"/g, '""') + '"';
     }

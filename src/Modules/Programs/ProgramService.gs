@@ -185,50 +185,55 @@ var ProgramService = (function () {
   function submit(actor, programId) {
     Authorization.requirePermission(actor, 'programs.submit');
     var id = Utils.cleanString(programId);
-    var existing = ProgramRepository.findById(id);
-    if (!existing) {
-      throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + id + '" tidak ditemukan.');
-    }
 
-    Authorization.requireCanManageProgram(actor, existing);
-    ProgramValidation.requireEditableStatus(existing);
+    Database.withLock(function () {
+      var existing = ProgramRepository.findById(id, { bypassCache: true });
+      if (!existing) {
+        throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + id + '" tidak ditemukan.');
+      }
 
-    var budgets = Database.findWhere(Schema.SHEETS.PROGRAM_BUDGETS, function (b) {
-      return b.program_id === id && Utils.toBoolean(b.is_active);
+      Authorization.requireCanManageProgram(actor, existing);
+      ProgramValidation.requireEditableStatus(existing);
+
+      var budgets = Database.findWhere(Schema.SHEETS.PROGRAM_BUDGETS, function (b) {
+        return b.program_id === id && Utils.toBoolean(b.is_active);
+      }, { bypassCache: true });
+      if (!budgets.length) {
+        throw Response.createError(
+          Response.CODES.VALIDATION_ERROR,
+          'Program wajib memiliki minimal 1 komponen rincian anggaran sebelum diajukan (BR-09).'
+        );
+      }
+
+      var total = budgets.reduce(function (sum, b) {
+        return sum + Utils.toNumber(b.total_amount, 0);
+      }, 0);
+
+      var res = Database.updateById(Schema.SHEETS.PROGRAMS, id, {
+        status: Config.PROGRAM_STATUS.DIAJUKAN,
+        proposed_budget_total: total,
+        submitted_at: Utils.nowIso()
+      });
+
+      AuditService.log(actor, 'PROGRAM_SUBMIT', Schema.SHEETS.PROGRAMS, id, res.before.status, res.after.status);
     });
-    if (!budgets.length) {
-      throw Response.createError(
-        Response.CODES.VALIDATION_ERROR,
-        'Program wajib memiliki minimal 1 komponen rincian anggaran sebelum diajukan (BR-09).'
-      );
-    }
 
-    var total = budgets.reduce(function (sum, b) {
-      return sum + Utils.toNumber(b.total_amount, 0);
-    }, 0);
-
-    var res = Database.updateById(Schema.SHEETS.PROGRAMS, id, {
-      status: Config.PROGRAM_STATUS.DIAJUKAN,
-      proposed_budget_total: total,
-      submitted_at: Utils.nowIso()
-    });
-
-    AuditService.log(actor, 'PROGRAM_SUBMIT', Schema.SHEETS.PROGRAMS, id, res.before.status, res.after.status);
     return ProgramRepository.getDetailBundle(id);
   }
 
   function deleteDraft(actor, programId) {
     Authorization.requireAuth(actor);
     var id = Utils.cleanString(programId);
-    var existing = ProgramRepository.findById(id);
-    if (!existing) {
-      throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + id + '" tidak ditemukan.');
-    }
-
-    Authorization.requireCanManageProgram(actor, existing);
-    ProgramValidation.requireDeletableStatus(existing);
 
     Database.withLock(function () {
+      var existing = ProgramRepository.findById(id, { bypassCache: true });
+      if (!existing) {
+        throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + id + '" tidak ditemukan.');
+      }
+
+      Authorization.requireCanManageProgram(actor, existing);
+      ProgramValidation.requireDeletableStatus(existing);
+
       ProgramRepository.deleteAllDraftChildren(id);
       Database.deleteById(Schema.SHEETS.PROGRAMS, id);
       AuditService.log(actor, 'PROGRAM_DELETE_DRAFT', Schema.SHEETS.PROGRAMS, id, { name: existing.name, status: existing.status }, '');
@@ -240,22 +245,25 @@ var ProgramService = (function () {
   function archive(actor, programId, isArchived) {
     Authorization.requirePermission(actor, 'programs.archive');
     var id = Utils.cleanString(programId);
-    var existing = ProgramRepository.findById(id);
-    if (!existing) {
-      throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + id + '" tidak ditemukan.');
-    }
-
     var nextFlag = isArchived !== undefined ? Utils.toBoolean(isArchived) : true;
-    var res = Database.updateById(Schema.SHEETS.PROGRAMS, id, { is_archived: nextFlag });
 
-    AuditService.log(
-      actor,
-      nextFlag ? 'PROGRAM_ARCHIVE' : 'PROGRAM_UNARCHIVE',
-      Schema.SHEETS.PROGRAMS,
-      id,
-      { is_archived: Utils.toBoolean(res.before.is_archived) },
-      { is_archived: nextFlag }
-    );
+    Database.withLock(function () {
+      var existing = ProgramRepository.findById(id, { bypassCache: true });
+      if (!existing) {
+        throw Response.createError(Response.CODES.NOT_FOUND, 'Program "' + id + '" tidak ditemukan.');
+      }
+
+      var res = Database.updateById(Schema.SHEETS.PROGRAMS, id, { is_archived: nextFlag });
+
+      AuditService.log(
+        actor,
+        nextFlag ? 'PROGRAM_ARCHIVE' : 'PROGRAM_UNARCHIVE',
+        Schema.SHEETS.PROGRAMS,
+        id,
+        { is_archived: Utils.toBoolean(res.before.is_archived) },
+        { is_archived: nextFlag }
+      );
+    });
 
     return ProgramRepository.getDetailBundle(id);
   }

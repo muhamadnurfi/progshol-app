@@ -99,11 +99,12 @@
       route: 'dashboard',
       workYearId: 'WY-2026'
     };
-    var AUTO_SYNC_INTERVAL_MS = 15000;
+    var AUTO_SYNC_INTERVAL_MS = 20000;
     var MIN_BG_SYNC_GAP_MS = 5000;
     var autoSyncTimer = null;
     var syncInFlight = null;
     var lastSyncAt = 0;
+    var lastDataVersion = '';
     var lastDataSignature = '';
     var pendingSilentRerender = false;
 
@@ -379,7 +380,7 @@
         if (document.visibilityState && document.visibilityState !== 'visible') return;
         if (document.getElementById('wp-active-modal')) return;
         if (syncInFlight) return;
-        refreshFromServer({ fresh: true, silent: true }).catch(function () {});
+        refreshFromServer({ fresh: false, silent: true }).catch(function () {});
       }, AUTO_SYNC_INTERVAL_MS);
     }
 
@@ -387,7 +388,7 @@
       if (!window.WorkPlan.api.isGasRuntime() || !state.user) return;
       if (document.getElementById('wp-active-modal')) return;
       if (Date.now() - lastSyncAt < MIN_BG_SYNC_GAP_MS) return;
-      refreshFromServer({ fresh: true, silent: true }).catch(function () {});
+      refreshFromServer({ fresh: false, silent: true }).catch(function () {});
     }
 
     function navigate(routeId) {
@@ -427,9 +428,24 @@
         setSyncButtonBusy(true);
       }
 
+      var reqPayload = { fresh: fresh };
+      if (!fresh && lastDataVersion) {
+        reqPayload.knownVersion = lastDataVersion;
+      }
+
       var req = window.WorkPlan.api
-        .call('app.bootstrap', { fresh: fresh }, { silent: silent })
+        .call('app.bootstrap', reqPayload, { silent: silent })
         .then(function (data) {
+          if (data && data.dataVersion) {
+            lastDataVersion = data.dataVersion;
+          }
+          lastSyncAt = Date.now();
+
+          // Short-circuit ringan: tidak ada perubahan di server (0 baca Google Sheets)
+          if (data && data.unchanged) {
+            return state.user;
+          }
+
           var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(data);
           if (data && data.environment) {
             applyEnvironmentIndicator(data.environment);
@@ -437,7 +453,6 @@
           if (hydratedUser) {
             state.user = hydratedUser;
           }
-          lastSyncAt = Date.now();
           var nextSig = computeDataSignature();
           var hasChanged = nextSig !== lastDataSignature;
           lastDataSignature = nextSig;
@@ -481,6 +496,7 @@
     function handleSessionExpired() {
       stopAutoSync();
       state.user = null;
+      lastDataVersion = '';
       pendingSilentRerender = false;
       tokenStorage.clear();
       tokenStorage.clearRoute();
@@ -508,6 +524,9 @@
           tokenStorage.setRoute('dashboard');
           if (res.bootstrap) {
             var hydratedUser = window.WorkPlan.mockStore.hydrateFromBootstrap(res.bootstrap);
+            if (res.bootstrap.dataVersion) {
+              lastDataVersion = res.bootstrap.dataVersion;
+            }
             if (res.bootstrap.environment) {
               applyEnvironmentIndicator(res.bootstrap.environment);
             }
@@ -567,6 +586,7 @@
 
     function logout() {
       stopAutoSync();
+      lastDataVersion = '';
       pendingSilentRerender = false;
       closeMobileSidebar();
       if (window.WorkPlan.api.isGasRuntime()) {

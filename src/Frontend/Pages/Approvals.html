@@ -105,7 +105,7 @@
                 }).join('') +
               '</tbody></table></div>' +
               (isOwnSubmission
-                ? '<div class="wp-alert wp-alert-warning" style="margin-bottom:0;"><strong>Dibatasi oleh BR-06:</strong> Program ini Anda ajukan sendiri. Silakan login sebagai anggota Keimaman lain (misal: H. Rahmat Hidayat) untuk memberikan persetujuan.</div>'
+                ? '<div class="wp-alert wp-alert-warning" style="margin-bottom:0;"><strong>Dibatasi oleh BR-06:</strong> Program ini Anda ajukan sendiri. Silakan minta anggota tim Keimaman lainnya untuk memberikan persetujuan.</div>'
                 : (hasAuthority
                     ? '<div class="wp-btn-group">' +
                         '<button class="wp-btn wp-btn-success" data-decide-program="' + p.id + '" data-decision="Disetujui">Setujui Program</button>' +
@@ -164,10 +164,13 @@
     }
 
     function renderHistory(store, ui) {
+      var sortedApprovals = store.data.approvals.slice().sort(function (a, b) {
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      });
       return (
         '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
           '<thead><tr><th>Tanggal</th><th>Program</th><th>Keputusan</th><th>Pemberi Keputusan</th><th>Catatan / Alasan</th></tr></thead><tbody>' +
-          store.data.approvals.slice().reverse().map(function (a) {
+          sortedApprovals.map(function (a) {
             var prog = store.data.programs.find(function (p) { return p.id === a.programId; });
             return '<tr><td style="white-space:nowrap;">' + ui.formatDateTime(a.createdAt) + '</td>' +
               '<td><strong>' + ui.escapeHtml(prog ? prog.name : a.programId) + '</strong><div class="font-mono" style="color:var(--wp-muted);">' + ui.escapeHtml(a.programId) + '</div></td>' +
@@ -207,16 +210,18 @@
             }
             if (window.WorkPlan.api.isGasRuntime()) {
               var btn = document.getElementById('dec-confirm');
-              if (btn) btn.disabled = true;
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
               window.WorkPlan.api
                 .call('approvals.decide', { program_id: p.id, decision: decision, note: note })
                 .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
                   ui.closeModal();
                   ui.toast('Keputusan "' + decision + '" untuk program ' + p.id + ' tersimpan.', 'success');
-                  return window.WorkPlan.app.refreshFromServer();
                 })
                 .catch(function (err) {
-                  if (btn) btn.disabled = false;
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Keputusan'; }
                   ui.toast(err.message || 'Gagal menyimpan keputusan.', 'error');
                 });
               return;
@@ -270,16 +275,18 @@
             }
             if (window.WorkPlan.api.isGasRuntime()) {
               var btn = document.getElementById('rev-confirm');
-              if (btn) btn.disabled = true;
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
               window.WorkPlan.api
                 .call('budgetRevisions.decide', { revision_id: rev.id, decision: decision, note: note })
                 .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
                   ui.closeModal();
                   ui.toast('Revisi anggaran ' + rev.id + ' telah ' + decision.toLowerCase() + '.', 'success');
-                  return window.WorkPlan.app.refreshFromServer();
                 })
                 .catch(function (err) {
-                  if (btn) btn.disabled = false;
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Keputusan'; }
                   ui.toast(err.message || 'Gagal memutuskan revisi anggaran.', 'error');
                 });
               return;

@@ -38,8 +38,13 @@
         html += '<div class="wp-card"><div class="wp-empty"><strong>Belum ada program siap dimonitor</strong>Program akan tampil di sini setelah berstatus Disetujui, Berlangsung, atau Selesai.</div></div>';
       } else {
         html += programs.map(function (p) {
-          var logs = store.data.progressLogs.filter(function (l) { return l.programId === p.id; });
-          var latest = logs.length ? logs[logs.length - 1] : null;
+          var logs = store.data.progressLogs
+            .filter(function (l) { return l.programId === p.id; })
+            .slice()
+            .sort(function (a, b) {
+              return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+            });
+          var latest = logs.length ? logs[0] : null;
           var delayed = store.isProgramDelayed(p);
           var realized = store.getRealizationTotal(p.id);
           return (
@@ -114,7 +119,8 @@
             '<textarea class="wp-textarea" id="mp-obstacle" style="min-height:60px;" placeholder="Kosongkan jika tidak ada kendala..."></textarea></div>' +
           '<div class="wp-form-group"><label class="wp-label">Dokumentasi Kegiatan (Opsional, maks. 5 MB)</label>' +
             '<input type="file" class="wp-input" id="mp-file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" />' +
-            '<input class="wp-input" id="mp-doc" style="margin-top:6px;" placeholder="Atau nama file/tautan (Mode Preview)" /></div>',
+            (!window.WorkPlan.api.isGasRuntime() ? '<input class="wp-input" id="mp-doc" style="margin-top:6px;" placeholder="Atau nama file/tautan (Mode Preview)" />' : '') +
+          '</div>',
         footerHtml:
           '<button type="button" class="wp-btn wp-btn-secondary" id="mp-cancel">Batal</button>' +
           '<button type="button" class="wp-btn wp-btn-primary" id="mp-save">Simpan Pembaruan Progres</button>',
@@ -145,7 +151,7 @@
             var newPct = Number(range.value);
             if (window.WorkPlan.api.isGasRuntime()) {
               var btn = document.getElementById('mp-save');
-              if (btn) btn.disabled = true;
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
               var fileInp = document.getElementById('mp-file');
               var fileObj = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
               var up = fileObj
@@ -172,12 +178,14 @@
                 });
               })
                 .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
                   ui.closeModal();
                   ui.toast('Progres program diperbarui menjadi ' + newPct + '%.', 'success');
-                  return window.WorkPlan.app.refreshFromServer();
                 })
                 .catch(function (err) {
-                  if (btn) btn.disabled = false;
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Pembaruan Progres'; }
                   ui.toast(err.message || 'Gagal memperbarui progres.', 'error');
                 });
               return;
