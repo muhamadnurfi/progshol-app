@@ -36,6 +36,8 @@
     function renderUsers(container, ctx) {
       var ui = window.WorkPlan.ui;
       var store = window.WorkPlan.mockStore;
+      var actor = ctx.user;
+      var actorIsPrimary = Boolean(actor && actor.isPrimaryAdmin);
 
       container.innerHTML =
         '<div class="wp-section-header">' +
@@ -45,19 +47,38 @@
         '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
           '<thead><tr><th>Nama & Email</th><th>Role</th><th>Divisi</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>' +
           store.data.users.map(function (u) {
-            var keimBadge = (u.role === 'ADMIN' && u.isKeimamanApprover)
+            var isSelf = actor && u.id === actor.id;
+            var targetIsPrimary = Boolean(u.isPrimaryAdmin);
+            var targetIsAdmin = u.role === 'ADMIN';
+            var primaryBadge = targetIsPrimary
+              ? ' <span class="wp-badge wp-badge-berlangsung" title="Pemilik sistem (tidak dapat dinonaktifkan atau diubah Admin lain)">Admin Utama</span>'
+              : '';
+            var keimBadge = (targetIsAdmin && u.isKeimamanApprover)
               ? ' <span class="wp-badge wp-badge-disetujui" title="Memiliki kewenangan persetujuan sebagai tim Keimaman">Approver Keimaman</span>'
               : '';
+
+            var canEdit = isSelf || (actorIsPrimary && !targetIsPrimary) || (!targetIsPrimary && !targetIsAdmin);
+            var canResetPw = !isSelf && !targetIsPrimary && (actorIsPrimary || !targetIsAdmin);
+            var canToggle = !isSelf && !targetIsPrimary && (actorIsPrimary || !targetIsAdmin);
+
+            var actionHtml = '';
+            if (!canEdit && !canResetPw && !canToggle) {
+              actionHtml = '<span class="wp-badge wp-badge-neutral" title="Dilindungi oleh kebijakan Admin Utama">Terlindungi</span>';
+            } else {
+              actionHtml =
+                '<div class="wp-btn-group" style="justify-content:flex-end;">' +
+                  (canEdit ? '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-edit-user="' + u.id + '">Ubah</button>' : '') +
+                  (canResetPw ? '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-reset-pw="' + u.id + '">Reset PW</button>' : '') +
+                  (canToggle ? '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-toggle-user="' + u.id + '">' + (u.active ? 'Nonaktifkan' : 'Aktifkan') + '</button>' : '') +
+                '</div>';
+            }
+
             return '<tr>' +
-              '<td><strong>' + ui.escapeHtml(u.name) + '</strong><div class="wp-help-text">' + ui.escapeHtml(u.email) + '</div></td>' +
-              '<td><span class="wp-badge wp-badge-neutral">' + ui.escapeHtml(u.roleLabel) + '</span>' + keimBadge + '</td>' +
+              '<td><strong>' + ui.escapeHtml(u.name) + '</strong>' + (isSelf ? ' <span class="wp-help-text" style="display:inline;">(Anda)</span>' : '') + '<div class="wp-help-text">' + ui.escapeHtml(u.email) + '</div></td>' +
+              '<td><span class="wp-badge wp-badge-neutral">' + ui.escapeHtml(u.roleLabel) + '</span>' + primaryBadge + keimBadge + '</td>' +
               '<td>' + (u.divisionId ? ui.escapeHtml(store.getDivisionName(u.divisionId)) : '-') + '</td>' +
               '<td>' + ui.statusBadge(u.active ? 'Aktif' : 'Nonaktif') + '</td>' +
-              '<td class="text-right"><div class="wp-btn-group" style="justify-content:flex-end;">' +
-                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-edit-user="' + u.id + '">Ubah</button>' +
-                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-reset-pw="' + u.id + '">Reset PW</button>' +
-                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-toggle-user="' + u.id + '">' + (u.active ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
-              '</div></td>' +
+              '<td class="text-right">' + actionHtml + '</td>' +
             '</tr>';
           }).join('') +
         '</tbody></table></div></div></div>';
@@ -133,7 +154,7 @@
                 '<option value="USER_DIVISI">User Divisi</option>' +
                 '<option value="KEIMAMAN">Keimaman</option>' +
                 '<option value="KEUANGAN">Keuangan</option>' +
-                '<option value="ADMIN">Admin</option>' +
+                (ctx.user && ctx.user.isPrimaryAdmin ? '<option value="ADMIN">Admin</option>' : '') +
               '</select>' +
             '</div>' +
             '<div class="wp-form-group"><label class="wp-label">Divisi</label>' +
@@ -211,6 +232,11 @@
     function openEditUserModal(target, ctx) {
       var ui = window.WorkPlan.ui;
       var store = window.WorkPlan.mockStore;
+      var isSelf = ctx.user && target.id === ctx.user.id;
+      var lockRole = Boolean(target.isPrimaryAdmin || (isSelf && target.role === 'ADMIN'));
+      var roleChoices = (ctx.user && ctx.user.isPrimaryAdmin) || target.role === 'ADMIN'
+        ? ['USER_DIVISI', 'KEIMAMAN', 'KEUANGAN', 'ADMIN']
+        : ['USER_DIVISI', 'KEIMAMAN', 'KEUANGAN'];
       ui.openModal({
         title: 'Ubah Data Pengguna — ' + target.email,
         bodyHtml:
@@ -218,11 +244,12 @@
             '<input class="wp-input" id="eu-name" value="' + ui.escapeHtml(target.name) + '" /></div>' +
           '<div class="wp-form-row">' +
             '<div class="wp-form-group"><label class="wp-label">Role Utama</label>' +
-              '<select class="wp-select" id="eu-role">' +
-                ['USER_DIVISI', 'KEIMAMAN', 'KEUANGAN', 'ADMIN'].map(function (r) {
+              '<select class="wp-select" id="eu-role"' + (lockRole ? ' disabled' : '') + '>' +
+                roleChoices.map(function (r) {
                   return '<option value="' + r + '"' + (target.role === r ? ' selected' : '') + '>' + ROLE_LABEL_MAP[r] + '</option>';
                 }).join('') +
               '</select>' +
+              (lockRole ? '<div class="wp-help-text">Role Admin Utama / akun sendiri tidak dapat diturunkan.</div>' : '') +
             '</div>' +
             '<div class="wp-form-group"><label class="wp-label">Divisi</label>' +
               '<select class="wp-select" id="eu-div">' +

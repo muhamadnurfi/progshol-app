@@ -93,6 +93,13 @@ var UserService = (function () {
     }
 
     var role = resolveRole(data);
+    // Opsi A: hanya Admin Utama yang berwenang membuat akun baru ber-role ADMIN
+    if (role.code === Config.ROLES.ADMIN && !UserRepository.isPrimaryAdmin(actor)) {
+      throw Response.createError(
+        Response.CODES.FORBIDDEN,
+        'Hanya Admin Utama yang berwenang membuat akun baru dengan role Admin.'
+      );
+    }
     var divisionId = validateDivisionForRole(role, data.division_id);
     var canApprove =
       role.code === Config.ROLES.KEIMAMAN
@@ -125,6 +132,19 @@ var UserService = (function () {
     return pub;
   }
 
+  function countOtherActiveAdmins(excludeUserId) {
+    var allUsers = Database.getAll(Schema.SHEETS.USERS, { bypassCache: true });
+    var count = 0;
+    for (var i = 0; i < allUsers.length; i++) {
+      var u = allUsers[i];
+      if (Utils.cleanString(u.id) === excludeUserId) continue;
+      if (!Utils.toBoolean(u.is_active)) continue;
+      var r = UserRepository.getRoleById(u.role_id);
+      if (r && r.code === Config.ROLES.ADMIN) count++;
+    }
+    return count;
+  }
+
   function updateUser(actor, payload) {
     Authorization.requirePermission(actor, 'users.manage');
     var data = payload || {};
@@ -133,80 +153,144 @@ var UserService = (function () {
       throw Response.createError(Response.CODES.VALIDATION_ERROR, 'ID pengguna wajib diisi.');
     }
 
-    var existing = UserRepository.findById(targetId);
-    if (!existing) {
-      throw Response.createError(Response.CODES.NOT_FOUND, 'Pengguna tidak ditemukan.');
-    }
+    return Database.withLock(function () {
+      var existing = Database.findById(Schema.SHEETS.USERS, targetId, { bypassCache: true });
+      if (!existing) {
+        throw Response.createError(Response.CODES.NOT_FOUND, 'Pengguna tidak ditemukan.');
+      }
 
-    var patch = {};
-    if (data.full_name !== undefined || data.name !== undefined) {
-      var nm = Utils.cleanString(data.full_name !== undefined ? data.full_name : data.name);
-      if (!nm) throw Response.createError(Response.CODES.VALIDATION_ERROR, 'Nama lengkap tidak boleh kosong.');
-      patch.full_name = nm;
-    }
+      var existingRole = UserRepository.getRoleById(existing.role_id);
+      var actorIsPrimary = UserRepository.isPrimaryAdmin(actor);
+      var targetIsPrimary = UserRepository.isPrimaryAdmin(existing);
+      var targetIsAdmin = Boolean(existingRole && existingRole.code === Config.ROLES.ADMIN);
+      var isSelf = targetId === Utils.cleanString(actor.id);
 
-    var nextRole = (data.role_id || data.role_code || data.role)
-      ? resolveRole(data)
-      : UserRepository.getRoleById(existing.role_id);
-    patch.role_id = nextRole.id;
-
-    var requestedDiv = data.division_id !== undefined ? data.division_id : existing.division_id;
-    patch.division_id = validateDivisionForRole(nextRole, requestedDiv);
-
-    if (nextRole.code === Config.ROLES.KEIMAMAN) {
-      patch.can_approve_as_keimaman = true;
-    } else if (nextRole.code === Config.ROLES.ADMIN) {
-      patch.can_approve_as_keimaman =
-        data.can_approve_as_keimaman !== undefined
-          ? Utils.toBoolean(data.can_approve_as_keimaman)
-          : Utils.toBoolean(existing.can_approve_as_keimaman);
-    } else {
-      patch.can_approve_as_keimaman = false;
-    }
-
-    if (data.is_active !== undefined) {
-      var nextActive = Utils.toBoolean(data.is_active);
-      if (targetId === actor.id && !nextActive) {
+      // 1. Proteksi Admin Utama: Admin lain tidak boleh mengubah/menonaktifkan Admin Utama
+      if (targetIsPrimary && !isSelf) {
         throw Response.createError(
-          Response.CODES.VALIDATION_ERROR,
-          'Anda tidak dapat menonaktifkan akun Anda sendiri.'
+          Response.CODES.FORBIDDEN,
+          'Akun Admin Utama dilindungi dan tidak dapat diubah atau dinonaktifkan oleh pengguna lain.'
         );
       }
-      patch.is_active = nextActive;
-    }
 
-    var res = Database.updateById(Schema.SHEETS.USERS, targetId, patch);
-    var pubAfter = UserRepository.toPublicUser(res.after);
-
-    if (patch.is_active === false && typeof Auth !== 'undefined' && typeof Auth.revokeUserSessions === 'function') {
-      Auth.revokeUserSessions(targetId);
-    }
-
-    var roleOrDivChanged =
-      res.before.role_id !== res.after.role_id ||
-      res.before.division_id !== res.after.division_id ||
-      Utils.toBoolean(res.before.can_approve_as_keimaman) !== Utils.toBoolean(res.after.can_approve_as_keimaman);
-
-    AuditService.log(
-      actor,
-      roleOrDivChanged ? 'USER_ROLE_DIVISION_CHANGE' : 'USER_UPDATE',
-      Schema.SHEETS.USERS,
-      targetId,
-      {
-        full_name: res.before.full_name,
-        role_id: res.before.role_id,
-        division_id: res.before.division_id,
-        is_active: Utils.toBoolean(res.before.is_active)
-      },
-      {
-        full_name: res.after.full_name,
-        role_id: res.after.role_id,
-        division_id: res.after.division_id,
-        is_active: Utils.toBoolean(res.after.is_active)
+      // 2. Opsi A (Hierarki): Admin tambahan tidak boleh mengelola akun Admin lain
+      if (!actorIsPrimary && targetIsAdmin && !isSelf) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'Hanya Admin Utama yang berwenang mengubah atau menonaktifkan akun Admin lain.'
+        );
       }
-    );
 
-    return pubAfter;
+      var patch = {};
+      if (data.full_name !== undefined || data.name !== undefined) {
+        var nm = Utils.cleanString(data.full_name !== undefined ? data.full_name : data.name);
+        if (!nm) throw Response.createError(Response.CODES.VALIDATION_ERROR, 'Nama lengkap tidak boleh kosong.');
+        patch.full_name = nm;
+      }
+
+      var nextRole = (data.role_id || data.role_code || data.role)
+        ? resolveRole(data)
+        : existingRole;
+
+      // 3. Cegah penurunan role Admin Utama atau self-demotion Admin
+      if (targetIsPrimary && nextRole.code !== Config.ROLES.ADMIN) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'Role akun Admin Utama tidak dapat diturunkan dari Admin.'
+        );
+      }
+      if (isSelf && targetIsAdmin && nextRole.code !== Config.ROLES.ADMIN) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'Anda tidak dapat menurunkan role akun Admin Anda sendiri.'
+        );
+      }
+      // Opsi A: hanya Admin Utama yang boleh mempromosikan pengguna menjadi Admin
+      if (!actorIsPrimary && !targetIsAdmin && nextRole.code === Config.ROLES.ADMIN) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'Hanya Admin Utama yang berwenang menetapkan role Admin.'
+        );
+      }
+
+      patch.role_id = nextRole.id;
+
+      var requestedDiv = data.division_id !== undefined ? data.division_id : existing.division_id;
+      patch.division_id = validateDivisionForRole(nextRole, requestedDiv);
+
+      if (nextRole.code === Config.ROLES.KEIMAMAN) {
+        patch.can_approve_as_keimaman = true;
+      } else if (nextRole.code === Config.ROLES.ADMIN) {
+        patch.can_approve_as_keimaman =
+          data.can_approve_as_keimaman !== undefined
+            ? Utils.toBoolean(data.can_approve_as_keimaman)
+            : Utils.toBoolean(existing.can_approve_as_keimaman);
+      } else {
+        patch.can_approve_as_keimaman = false;
+      }
+
+      if (data.is_active !== undefined) {
+        var nextActive = Utils.toBoolean(data.is_active);
+        if (targetIsPrimary && !nextActive) {
+          throw Response.createError(
+            Response.CODES.FORBIDDEN,
+            'Akun Admin Utama tidak dapat dinonaktifkan.'
+          );
+        }
+        if (isSelf && !nextActive) {
+          throw Response.createError(
+            Response.CODES.VALIDATION_ERROR,
+            'Anda tidak dapat menonaktifkan akun Anda sendiri.'
+          );
+        }
+        patch.is_active = nextActive;
+      }
+
+      // 4. Last Active Admin Guard: pastikan selalu tersisa minimal 1 Admin aktif
+      var willLoseAdmin =
+        targetIsAdmin &&
+        Utils.toBoolean(existing.is_active) &&
+        (patch.is_active === false || nextRole.code !== Config.ROLES.ADMIN);
+      if (willLoseAdmin && countOtherActiveAdmins(targetId) === 0) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'Tidak dapat menonaktifkan atau menurunkan satu-satunya akun Admin aktif yang tersisa.'
+        );
+      }
+
+      var res = Database.updateById(Schema.SHEETS.USERS, targetId, patch);
+      var pubAfter = UserRepository.toPublicUser(res.after);
+
+      if (patch.is_active === false && typeof Auth !== 'undefined' && typeof Auth.revokeUserSessions === 'function') {
+        Auth.revokeUserSessions(targetId);
+      }
+
+      var roleOrDivChanged =
+        res.before.role_id !== res.after.role_id ||
+        res.before.division_id !== res.after.division_id ||
+        Utils.toBoolean(res.before.can_approve_as_keimaman) !== Utils.toBoolean(res.after.can_approve_as_keimaman);
+
+      AuditService.log(
+        actor,
+        roleOrDivChanged ? 'USER_ROLE_DIVISION_CHANGE' : 'USER_UPDATE',
+        Schema.SHEETS.USERS,
+        targetId,
+        {
+          full_name: res.before.full_name,
+          role_id: res.before.role_id,
+          division_id: res.before.division_id,
+          is_active: Utils.toBoolean(res.before.is_active)
+        },
+        {
+          full_name: res.after.full_name,
+          role_id: res.after.role_id,
+          division_id: res.after.division_id,
+          is_active: Utils.toBoolean(res.after.is_active)
+        }
+      );
+
+      return pubAfter;
+    });
   }
 
   function resetPassword(actor, payload) {
@@ -225,24 +309,56 @@ var UserService = (function () {
       );
     }
 
-    var salt = Utils.generateSalt();
-    var hash = Utils.hashPassword(newPassword, salt);
-    var res = Database.updateById(Schema.SHEETS.USERS, targetId, {
-      password_salt: salt,
-      password_hash: hash,
-      must_change_password: true
+    return Database.withLock(function () {
+      var existing = Database.findById(Schema.SHEETS.USERS, targetId, { bypassCache: true });
+      if (!existing) {
+        throw Response.createError(Response.CODES.NOT_FOUND, 'Pengguna tidak ditemukan.');
+      }
+
+      var existingRole = UserRepository.getRoleById(existing.role_id);
+      var actorIsPrimary = UserRepository.isPrimaryAdmin(actor);
+      var targetIsPrimary = UserRepository.isPrimaryAdmin(existing);
+      var targetIsAdmin = Boolean(existingRole && existingRole.code === Config.ROLES.ADMIN);
+      var isSelf = targetId === Utils.cleanString(actor.id);
+
+      if (isSelf) {
+        throw Response.createError(
+          Response.CODES.VALIDATION_ERROR,
+          'Gunakan menu Password di sidebar untuk mengganti password akun Anda sendiri.'
+        );
+      }
+      if (targetIsPrimary) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'Password akun Admin Utama dilindungi dan tidak dapat direset oleh pengguna lain.'
+        );
+      }
+      if (!actorIsPrimary && targetIsAdmin) {
+        throw Response.createError(
+          Response.CODES.FORBIDDEN,
+          'Hanya Admin Utama yang berwenang mereset password akun Admin lain.'
+        );
+      }
+
+      var salt = Utils.generateSalt();
+      var hash = Utils.hashPassword(newPassword, salt);
+      var res = Database.updateById(Schema.SHEETS.USERS, targetId, {
+        password_salt: salt,
+        password_hash: hash,
+        must_change_password: true
+      });
+
+      if (typeof Auth !== 'undefined' && typeof Auth.revokeUserSessions === 'function') {
+        Auth.revokeUserSessions(targetId);
+      }
+
+      AuditService.log(actor, 'USER_PASSWORD_RESET', Schema.SHEETS.USERS, targetId, '', {
+        email: res.after.email,
+        must_change_password: true
+      });
+
+      return { reset: true, userId: targetId };
     });
-
-    if (typeof Auth !== 'undefined' && typeof Auth.revokeUserSessions === 'function') {
-      Auth.revokeUserSessions(targetId);
-    }
-
-    AuditService.log(actor, 'USER_PASSWORD_RESET', Schema.SHEETS.USERS, targetId, '', {
-      email: res.after.email,
-      must_change_password: true
-    });
-
-    return { reset: true, userId: targetId };
   }
 
   /* ==================== DIVISIONS ==================== */

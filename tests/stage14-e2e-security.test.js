@@ -907,3 +907,71 @@ test('Regresi P2-5: Revokasi sesi otomatis saat ganti password (cabut perangkat 
   assert.equal(checkCAfterDeact.ok, false);
   assert.equal(checkCAfterDeact.error.code, 'UNAUTHORIZED');
 });
+
+test('Regresi Proteksi Admin Utama (Opsi A): Primary Owner kebal dari Admin lain & self-lockout, hierarki Admin Utama > Admin > Role Lain', () => {
+  const { ctx } = createFullSystemEnv();
+  vm.runInContext('setupProgsholDatabase({ skipDrive: true })', ctx);
+  const seed = vm.runInContext('seedProgsholData({ year: 2026 })', ctx);
+
+  const ownerLogin = vm.runInContext(
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' })`,
+    ctx
+  );
+  assert.equal(ownerLogin.ok, true);
+  assert.equal(ownerLogin.data.user.is_primary_admin, true);
+  const ownerId = ownerLogin.data.user.id;
+  const ownerToken = ownerLogin.data.token;
+
+  // 1. Admin Utama tidak bisa menonaktifkan, menurunkan role, atau reset-password dirinya sendiri
+  const selfDeact = vm.runInContext(`apiDispatch('users.update', { id: '${ownerId}', is_active: false }, '${ownerToken}')`, ctx);
+  assert.equal(selfDeact.ok, false);
+  assert.equal(selfDeact.error.code, 'FORBIDDEN');
+
+  const selfDemote = vm.runInContext(`apiDispatch('users.update', { id: '${ownerId}', role_code: 'USER_DIVISI', division_id: 'DIV-PPG' }, '${ownerToken}')`, ctx);
+  assert.equal(selfDemote.ok, false);
+  assert.equal(selfDemote.error.code, 'FORBIDDEN');
+
+  const selfReset = vm.runInContext(`apiDispatch('users.resetPassword', { id: '${ownerId}', newPassword: 'SelfReset123!' }, '${ownerToken}')`, ctx);
+  assert.equal(selfReset.ok, false);
+  assert.equal(selfReset.error.code, 'VALIDATION_ERROR');
+
+  // Admin Utama boleh mengubah nama / flag Keimaman dirinya sendiri
+  const selfEdit = vm.runInContext(`apiDispatch('users.update', { id: '${ownerId}', full_name: 'Pemilik Progshol', can_approve_as_keimaman: true }, '${ownerToken}')`, ctx);
+  assert.equal(selfEdit.ok, true);
+  assert.equal(selfEdit.data.full_name, 'Pemilik Progshol');
+  assert.equal(selfEdit.data.can_approve_as_keimaman, true);
+
+  // 2. Admin Utama membuat 2 Admin tambahan (admin2 & admin3) + 1 User Divisi (staf)
+  const adm2 = vm.runInContext(`apiDispatch('users.create', { full_name: 'Admin Dua', email: 'adm2@progshol.org', password: 'Password123!', role_code: 'ADMIN', division_id: 'DIV-PENEROBOS' }, '${ownerToken}')`, ctx);
+  const adm3 = vm.runInContext(`apiDispatch('users.create', { full_name: 'Admin Tiga', email: 'adm3@progshol.org', password: 'Password123!', role_code: 'ADMIN' }, '${ownerToken}')`, ctx);
+  const staf = vm.runInContext(`apiDispatch('users.create', { full_name: 'Staf Divisi', email: 'staf.a@progshol.org', password: 'Password123!', role_code: 'USER_DIVISI', division_id: 'DIV-PPG' }, '${ownerToken}')`, ctx);
+  assert.equal(adm2.ok, true);
+  assert.equal(adm2.data.is_primary_admin, false);
+  assert.equal(adm3.ok, true);
+  assert.equal(staf.ok, true);
+
+  const adm2Token = vm.runInContext("apiDispatch('auth.login', { email: 'adm2@progshol.org', password: 'Password123!' }).data.token", ctx);
+
+  // 3. Admin tambahan (adm2) TIDAK BOLEH menyentuh Admin Utama (nonaktif, ubah divisi/nama, turunkan role, reset PW)
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${ownerId}', is_active: false }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${ownerId}', division_id: 'DIV-PPG' }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${ownerId}', role_code: 'USER_DIVISI', division_id: 'DIV-PPG' }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+  assert.equal(vm.runInContext(`apiDispatch('users.resetPassword', { id: '${ownerId}', newPassword: 'HackPassword1!' }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+  // Sesi Admin Utama tetap 100% aktif!
+  assert.equal(vm.runInContext(`apiDispatch('auth.me', {}, '${ownerToken}').ok`, ctx), true);
+
+  // 4. Opsi A: Admin tambahan (adm2) TIDAK BOLEH mengubah/reset/nonaktifkan Admin tambahan lain (adm3), membuat Admin baru, atau mempromosikan Staf ke Admin
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${adm3.data.id}', is_active: false }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+  assert.equal(vm.runInContext(`apiDispatch('users.resetPassword', { id: '${adm3.data.id}', newPassword: 'HackPassword1!' }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+  assert.equal(vm.runInContext(`apiDispatch('users.create', { full_name: 'Shadow Admin', email: 'shadow@progshol.org', password: 'Password123!', role_code: 'ADMIN' }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${staf.data.id}', role_code: 'ADMIN' }, '${adm2Token}').error.code`, ctx), 'FORBIDDEN');
+
+  // 5. Admin tambahan (adm2) TETAP BOLEH mengelola role non-Admin (staf)
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${staf.data.id}', is_active: false }, '${adm2Token}').ok`, ctx), true);
+  assert.equal(vm.runInContext(`apiDispatch('users.resetPassword', { id: '${staf.data.id}', newPassword: 'ResetStaf123!' }, '${adm2Token}').ok`, ctx), true);
+
+  // 6. Admin Utama BOLEH menonaktifkan & mereset password Admin tambahan (adm2 & adm3)
+  assert.equal(vm.runInContext(`apiDispatch('users.resetPassword', { id: '${adm2.data.id}', newPassword: 'OwnerReset123!' }, '${ownerToken}').ok`, ctx), true);
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${adm2.data.id}', is_active: false }, '${ownerToken}').ok`, ctx), true);
+  assert.equal(vm.runInContext(`apiDispatch('users.update', { id: '${adm3.data.id}', is_active: false }, '${ownerToken}').ok`, ctx), true);
+});

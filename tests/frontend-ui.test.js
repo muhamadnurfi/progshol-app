@@ -48,6 +48,8 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   assert.equal(html.includes('data-delete-trx='), true, 'Tombol Hapus transaksi realisasi harus tersedia');
   assert.equal(html.includes('id="rep-status-filter"'), true, 'Filter status harus tersedia di halaman Laporan');
   assert.equal(html.includes('if (user.isKeimamanApprover)'), true, 'Navigasi Admin berwenang Keimaman harus menampilkan menu Persetujuan');
+  assert.equal(html.includes('Admin Utama'), true, 'Badge Admin Utama harus tersedia di halaman Manajemen Pengguna');
+  assert.equal(html.includes('Terlindungi'), true, 'Label Terlindungi harus tersedia untuk akun Admin Utama/Admin lain');
 });
 
 test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua modul halaman', () => {

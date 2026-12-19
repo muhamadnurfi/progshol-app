@@ -81,6 +81,20 @@ var UserRepository = (function () {
   }
 
   /**
+   * Menentukan apakah akun adalah Admin Utama / Pemilik Sistem (Primary Super Admin).
+   * Dikunci berdasarkan ID tetap `USR-ADMIN-001` atau email di Script Property `PROGSHOL_ADMIN_EMAIL`.
+   * @param {Object|null} userRow
+   * @returns {boolean}
+   */
+  function isPrimaryAdmin(userRow) {
+    if (!userRow) return false;
+    if (Utils.cleanString(userRow.id) === 'USR-ADMIN-001') return true;
+    var ownerEmail = Utils.cleanString(Config.getProperty(Config.PROP_KEYS.ADMIN_EMAIL, '')).toLowerCase();
+    if (ownerEmail && Utils.cleanString(userRow.email).toLowerCase() === ownerEmail) return true;
+    return false;
+  }
+
+  /**
    * Mengonversi record user mentah menjadi objek user publik (tanpa hash/salt)
    * lengkap dengan role_code, role_name, division_name, dan daftar permissions.
    * @param {Object} userRow
@@ -111,6 +125,7 @@ var UserRepository = (function () {
       role_name: role ? role.name : '',
       division_id: userRow.division_id || '',
       division_name: div ? div.name : '',
+      is_primary_admin: isPrimaryAdmin(userRow),
       can_approve_as_keimaman: canApproveAsKeimaman,
       is_active: Utils.toBoolean(userRow.is_active),
       must_change_password: Utils.toBoolean(userRow.must_change_password),
@@ -133,6 +148,7 @@ var UserRepository = (function () {
     getDivisionById: getDivisionById,
     getAllWorkYears: getAllWorkYears,
     getActiveWorkYear: getActiveWorkYear,
+    isPrimaryAdmin: isPrimaryAdmin,
     toPublicUser: toPublicUser
   };
 })();

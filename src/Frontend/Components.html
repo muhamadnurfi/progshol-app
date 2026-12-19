@@ -367,7 +367,7 @@
         { id: 'DIV-PPG', name: 'PPG', description: 'Mengelola program caberawit dan kegiatan anak-anak sesuai lingkup PPG.', active: true }
       ],
       users: [
-        { id: 'USR-001', name: 'Ahmad Fauzi', email: 'admin@progshol.org', role: 'ADMIN', roleLabel: 'Admin', divisionId: null, isKeimamanApprover: false, active: true },
+        { id: 'USR-001', name: 'Ahmad Fauzi', email: 'admin@progshol.org', role: 'ADMIN', roleLabel: 'Admin', divisionId: null, isPrimaryAdmin: true, isKeimamanApprover: false, active: true },
         { id: 'USR-002', name: 'Ust. Abdullah Hakim', email: 'keimaman@progshol.org', role: 'KEIMAMAN', roleLabel: 'Keimaman', divisionId: 'DIV-KEIMAMAN', isKeimamanApprover: true, active: true },
         { id: 'USR-003', name: 'H. Rahmat Hidayat', email: 'keimaman2@progshol.org', role: 'KEIMAMAN', roleLabel: 'Keimaman', divisionId: 'DIV-KEIMAMAN', isKeimamanApprover: true, active: true },
         { id: 'USR-004', name: 'Siti Aminah', email: 'keuangan@progshol.org', role: 'KEUANGAN', roleLabel: 'Keuangan', divisionId: 'DIV-KEUANGAN', isKeimamanApprover: false, active: true },
@@ -769,6 +769,7 @@
           role: u.role_code,
           roleLabel: u.role_name,
           divisionId: u.division_id || null,
+          isPrimaryAdmin: Boolean(u.is_primary_admin),
           isKeimamanApprover: Boolean(u.can_approve_as_keimaman),
           active: Boolean(u.is_active)
         };
@@ -941,6 +942,7 @@
           role: payload.user.role_code,
           roleLabel: payload.user.role_name,
           divisionId: payload.user.division_id || null,
+          isPrimaryAdmin: Boolean(payload.user.is_primary_admin),
           isKeimamanApprover: Boolean(payload.user.can_approve_as_keimaman),
           mustChangePassword: Boolean(payload.user.must_change_password),
           active: Boolean(payload.user.is_active)
