@@ -178,6 +178,10 @@ var UserService = (function () {
     var res = Database.updateById(Schema.SHEETS.USERS, targetId, patch);
     var pubAfter = UserRepository.toPublicUser(res.after);
 
+    if (patch.is_active === false && typeof Auth !== 'undefined' && typeof Auth.revokeUserSessions === 'function') {
+      Auth.revokeUserSessions(targetId);
+    }
+
     var roleOrDivChanged =
       res.before.role_id !== res.after.role_id ||
       res.before.division_id !== res.after.division_id ||
@@ -228,6 +232,10 @@ var UserService = (function () {
       password_hash: hash,
       must_change_password: true
     });
+
+    if (typeof Auth !== 'undefined' && typeof Auth.revokeUserSessions === 'function') {
+      Auth.revokeUserSessions(targetId);
+    }
 
     AuditService.log(actor, 'USER_PASSWORD_RESET', Schema.SHEETS.USERS, targetId, '', {
       email: res.after.email,

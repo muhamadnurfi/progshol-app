@@ -6,6 +6,7 @@
   window.WorkPlan.pages.reports = (function () {
     var activeTab = 'program';
     var divFilter = 'ALL';
+    var statusFilter = 'ALL';
 
     function render(container, ctx) {
       if (ctx.route === 'finance-reports') activeTab = 'budget';
@@ -16,6 +17,7 @@
       var programs = store.data.programs.filter(function (p) {
         if (p.workYearId !== ctx.workYearId) return false;
         if (divFilter !== 'ALL' && p.divisionId !== divFilter) return false;
+        if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
         return true;
       });
 
@@ -32,15 +34,21 @@
         '</div>' +
         '<div class="wp-toolbar">' +
           '<div class="wp-toolbar-filters">' +
-            '<label class="wp-label" style="margin:0;">Filter Divisi:</label>' +
-            '<select id="rep-div-filter" class="wp-select wp-select-sm">' +
+            '<label class="wp-label" style="margin:0;">Filter:</label>' +
+            '<select id="rep-div-filter" class="wp-select wp-select-sm" aria-label="Filter Divisi">' +
               '<option value="ALL">Seluruh Divisi</option>' +
               store.data.divisions.map(function (d) {
                 return '<option value="' + d.id + '"' + (divFilter === d.id ? ' selected' : '') + '>' + ui.escapeHtml(d.name) + '</option>';
               }).join('') +
             '</select>' +
+            '<select id="rep-status-filter" class="wp-select wp-select-sm" aria-label="Filter Status">' +
+              '<option value="ALL">Semua Status</option>' +
+              ['Draft', 'Diajukan', 'Revisi', 'Ditolak', 'Disetujui', 'Berlangsung', 'Selesai'].map(function (s) {
+                return '<option value="' + s + '"' + (statusFilter === s ? ' selected' : '') + '>' + s + '</option>';
+              }).join('') +
+            '</select>' +
           '</div>' +
-          '<span class="wp-help-text" style="margin:0;">Periode aktif: <strong>' + ui.escapeHtml(ctx.workYearName) + '</strong></span>' +
+          '<span class="wp-help-text" style="margin:0;">Periode aktif: <strong>' + ui.escapeHtml(ctx.workYearName) + '</strong> · ' + programs.length + ' program</span>' +
         '</div>' +
         '<div class="wp-tabs">' +
           '<button class="wp-tab-btn' + (activeTab === 'program' ? ' active' : '') + '" data-tab="program">Laporan Program Amal Solih</button>' +
@@ -70,6 +78,11 @@
         render(container, ctx);
       });
 
+      document.getElementById('rep-status-filter').addEventListener('change', function (e) {
+        statusFilter = e.target.value;
+        render(container, ctx);
+      });
+
       var excelBtn = document.getElementById('btn-export-excel');
       excelBtn.addEventListener('click', function () {
         if (window.WorkPlan.api.isGasRuntime()) {
@@ -81,7 +94,11 @@
               report_type: reportType,
               format: 'csv',
               save_to_drive: true,
-              filters: { work_year_id: ctx.workYearId, division_id: divFilter === 'ALL' ? '' : divFilter }
+              filters: {
+                work_year_id: ctx.workYearId,
+                division_id: divFilter === 'ALL' ? '' : divFilter,
+                status: statusFilter === 'ALL' ? '' : statusFilter
+              }
             })
             .then(function (res) {
               ui.downloadTextFile(res.content, res.mime_type, res.file_name);
@@ -109,7 +126,11 @@
               report_type: reportType,
               format: 'pdf',
               save_to_drive: true,
-              filters: { work_year_id: ctx.workYearId, division_id: divFilter === 'ALL' ? '' : divFilter }
+              filters: {
+                work_year_id: ctx.workYearId,
+                division_id: divFilter === 'ALL' ? '' : divFilter,
+                status: statusFilter === 'ALL' ? '' : statusFilter
+              }
             })
             .then(function (res) {
               ui.downloadBase64File(res.base64_data, res.mime_type, res.file_name);

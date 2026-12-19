@@ -165,6 +165,76 @@ var Auth = (function () {
   }
 
   /**
+   * Mencabut seluruh sesi aktif milik userId (kecuali excludeToken bila diberikan).
+   * Digunakan saat Admin mereset password / menonaktifkan akun, atau saat user mengganti password.
+   * @param {string} userId
+   * @param {string=} excludeToken
+   * @returns {number} Jumlah sesi yang dicabut
+   */
+  function revokeUserSessions(userId, excludeToken) {
+    var targetId = Utils.cleanString(userId);
+    if (!targetId) return 0;
+    var keepToken = Utils.cleanString(excludeToken);
+    var cache = getSessionCacheSafe();
+    var revokedTokens = {};
+    var revokedCount = 0;
+
+    // 1. Bersihkan sesi di memori eksekusi saat ini
+    var memKeys = Object.keys(memorySessions);
+    for (var m = 0; m < memKeys.length; m++) {
+      var mk = memKeys[m];
+      if (mk.indexOf(SESSION_PREFIX) !== 0) continue;
+      var tok = mk.substring(SESSION_PREFIX.length);
+      if (keepToken && tok === keepToken) continue;
+      try {
+        var parsed = JSON.parse(memorySessions[mk]);
+        if (parsed && Utils.cleanString(parsed.userId) === targetId) {
+          delete memorySessions[mk];
+          revokedTokens[tok] = true;
+        }
+      } catch (e) {}
+    }
+
+    // 2. Bersihkan sesi persisten di ScriptProperties & CacheService
+    try {
+      Database.withLock(function () {
+        var map = readPersistentMap();
+        var tokens = Object.keys(map);
+        var changed = false;
+        for (var i = 0; i < tokens.length; i++) {
+          var t = tokens[i];
+          if (keepToken && t === keepToken) continue;
+          var sess = map[t];
+          if (sess && Utils.cleanString(sess.userId) === targetId) {
+            delete map[t];
+            delete memorySessions[SESSION_PREFIX + t];
+            revokedTokens[t] = true;
+            changed = true;
+          }
+        }
+        if (changed) {
+          writePersistentMap(map);
+        }
+      });
+    } catch (e) {}
+
+    var revokedList = Object.keys(revokedTokens);
+    revokedCount = revokedList.length;
+    if (cache && revokedCount > 0) {
+      var cacheKeys = revokedList.map(function (t) { return SESSION_PREFIX + t; });
+      try {
+        if (typeof cache.removeAll === 'function') {
+          cache.removeAll(cacheKeys);
+        } else {
+          for (var c = 0; c < cacheKeys.length; c++) cache.remove(cacheKeys[c]);
+        }
+      } catch (e) {}
+    }
+
+    return revokedCount;
+  }
+
+  /**
    * Login menggunakan email dan password.
    * Mendukung opsi `includeBootstrap: true` agar login + sinkronisasi awal selesai dalam 1 round-trip GAS.
    * @param {string} email
@@ -273,7 +343,7 @@ var Auth = (function () {
    * @param {string} newPassword
    * @returns {{ changed: boolean }}
    */
-  function changePassword(actor, currentPassword, newPassword) {
+  function changePassword(actor, currentPassword, newPassword, currentToken) {
     Authorization.requireAuth(actor);
     var cur = String(currentPassword || '');
     var next = String(newPassword || '');
@@ -309,8 +379,14 @@ var Auth = (function () {
       must_change_password: false
     });
 
-    AuditService.log(actor, 'AUTH_PASSWORD_CHANGE', Schema.SHEETS.USERS, actor.id, '', { changed: true });
-    return { changed: true };
+    // Cabut sesi perangkat lain milik user ini (pertahankan sesi perangkat saat ini)
+    var revokedOther = revokeUserSessions(actor.id, currentToken);
+
+    AuditService.log(actor, 'AUTH_PASSWORD_CHANGE', Schema.SHEETS.USERS, actor.id, '', {
+      changed: true,
+      revoked_other_sessions: revokedOther
+    });
+    return { changed: true, revokedOtherSessions: revokedOther };
   }
 
   function registerRoutes(router) {
@@ -337,7 +413,7 @@ var Auth = (function () {
     router.register('auth.changePassword', {
       isPublic: false,
       handler: function (payload, ctx) {
-        return changePassword(ctx.user, payload.currentPassword, payload.newPassword);
+        return changePassword(ctx.user, payload.currentPassword, payload.newPassword, ctx.token);
       }
     });
   }
@@ -347,6 +423,7 @@ var Auth = (function () {
     logout: logout,
     verifySession: verifySession,
     changePassword: changePassword,
+    revokeUserSessions: revokeUserSessions,
     registerRoutes: registerRoutes
   };
 })();

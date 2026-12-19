@@ -118,19 +118,29 @@
       var pendingRevisions = store.data.budgetRevisions.filter(function (r) { return r.status === 'Menunggu Persetujuan'; }).length;
 
       if (user.role === 'ADMIN') {
-        return [
+        var adminNav = [
           { section: 'Utama' },
           { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
           { id: 'programs', label: 'Program Amal Solih', icon: 'programs' },
           { id: 'budgets', label: 'Anggaran', icon: 'budgets' },
-          { id: 'reports', label: 'Laporan', icon: 'reports' },
+          { id: 'reports', label: 'Laporan', icon: 'reports' }
+        ];
+        if (user.isKeimamanApprover) {
+          adminNav.push(
+            { section: 'Kewenangan Keimaman' },
+            { id: 'approvals', label: 'Persetujuan Program', icon: 'approvals', badge: pendingApprovals },
+            { id: 'budget-revisions', label: 'Revisi Anggaran', icon: 'budgets', badge: pendingRevisions }
+          );
+        }
+        adminNav.push(
           { section: 'Administrasi Sistem' },
           { id: 'users', label: 'Manajemen Pengguna', icon: 'users' },
           { id: 'divisions', label: 'Manajemen Divisi', icon: 'divisions' },
           { id: 'work-years', label: 'Tahun Kerja', icon: 'years' },
           { id: 'audit', label: 'Audit Log', icon: 'audit' },
           { id: 'settings', label: 'Pengaturan', icon: 'settings' }
-        ];
+        );
+        return adminNav;
       }
 
       if (user.role === 'KEIMAMAN') {

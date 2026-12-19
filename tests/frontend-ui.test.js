@@ -41,6 +41,13 @@ test('template GAS Index.html ter-render utuh tanpa sisa tag <? ... ?>', () => {
   assert.equal(html.includes('AUTO_SYNC_INTERVAL_MS = 20000'), true, 'Interval polling auto-sync harus 20 detik');
   assert.equal(html.includes('knownVersion'), true, 'Auto-sync harus mengirim knownVersion');
   assert.equal(html.includes('misal: H. Rahmat Hidayat'), false, 'Nama akun demo tidak boleh hardcode di pesan BR-06');
+  assert.equal(html.includes('data-edit-user='), true, 'Tombol Ubah pengguna harus tersedia di halaman Admin');
+  assert.equal(html.includes('data-reset-pw='), true, 'Tombol Reset Password harus tersedia di halaman Admin');
+  assert.equal(html.includes("value: 'Progshol2026!'"), false, 'Password default tidak boleh di-hardcode pada form tambah user');
+  assert.equal(html.includes('data-edit-trx='), true, 'Tombol Ubah transaksi realisasi harus tersedia');
+  assert.equal(html.includes('data-delete-trx='), true, 'Tombol Hapus transaksi realisasi harus tersedia');
+  assert.equal(html.includes('id="rep-status-filter"'), true, 'Filter status harus tersedia di halaman Laporan');
+  assert.equal(html.includes('if (user.isKeimamanApprover)'), true, 'Navigasi Admin berwenang Keimaman harus menampilkan menu Persetujuan');
 });
 
 test('seluruh script inline frontend valid secara sintaks dan mendaftarkan semua modul halaman', () => {

@@ -4,29 +4,80 @@
   window.WorkPlan.pages = window.WorkPlan.pages || {};
 
   window.WorkPlan.pages.admin = (function () {
+    var ROLE_LABEL_MAP = {
+      ADMIN: 'Admin',
+      KEIMAMAN: 'Keimaman',
+      KEUANGAN: 'Keuangan',
+      USER_DIVISI: 'User Divisi'
+    };
+
+    function syncRoleDivisionFields(roleSelId, divSelId, keimWrapId) {
+      var roleSel = document.getElementById(roleSelId);
+      var divSel = document.getElementById(divSelId);
+      var keimWrap = document.getElementById(keimWrapId);
+      if (!roleSel || !divSel) return;
+
+      function apply() {
+        var r = roleSel.value;
+        if (keimWrap) {
+          keimWrap.style.display = r === 'ADMIN' ? 'flex' : 'none';
+        }
+        if (r === 'KEIMAMAN') {
+          divSel.value = 'DIV-KEIMAMAN';
+        } else if (r === 'KEUANGAN') {
+          divSel.value = 'DIV-KEUANGAN';
+        }
+      }
+
+      apply();
+      roleSel.addEventListener('change', apply);
+    }
+
     function renderUsers(container, ctx) {
       var ui = window.WorkPlan.ui;
       var store = window.WorkPlan.mockStore;
 
       container.innerHTML =
         '<div class="wp-section-header">' +
-          '<div><h2 class="wp-section-title">Manajemen Pengguna</h2><p class="wp-section-desc">Kelola akun, role utama, divisi, kewenangan Keimaman, dan status aktif pengguna.</p></div>' +
+          '<div><h2 class="wp-section-title">Manajemen Pengguna</h2><p class="wp-section-desc">Kelola akun, role utama, divisi, kewenangan Keimaman, reset password, dan status aktif pengguna.</p></div>' +
           '<button class="wp-btn wp-btn-primary" id="btn-add-user">+ Tambah Pengguna</button>' +
         '</div>' +
         '<div class="wp-card"><div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
           '<thead><tr><th>Nama & Email</th><th>Role</th><th>Divisi</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>' +
           store.data.users.map(function (u) {
+            var keimBadge = (u.role === 'ADMIN' && u.isKeimamanApprover)
+              ? ' <span class="wp-badge wp-badge-disetujui" title="Memiliki kewenangan persetujuan sebagai tim Keimaman">Approver Keimaman</span>'
+              : '';
             return '<tr>' +
               '<td><strong>' + ui.escapeHtml(u.name) + '</strong><div class="wp-help-text">' + ui.escapeHtml(u.email) + '</div></td>' +
-              '<td><span class="wp-badge wp-badge-neutral">' + ui.escapeHtml(u.roleLabel) + '</span></td>' +
+              '<td><span class="wp-badge wp-badge-neutral">' + ui.escapeHtml(u.roleLabel) + '</span>' + keimBadge + '</td>' +
               '<td>' + (u.divisionId ? ui.escapeHtml(store.getDivisionName(u.divisionId)) : '-') + '</td>' +
               '<td>' + ui.statusBadge(u.active ? 'Aktif' : 'Nonaktif') + '</td>' +
-              '<td class="text-right"><button class="wp-btn wp-btn-secondary wp-btn-sm" data-toggle-user="' + u.id + '">' + (u.active ? 'Nonaktifkan' : 'Aktifkan') + '</button></td>' +
+              '<td class="text-right"><div class="wp-btn-group" style="justify-content:flex-end;">' +
+                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-edit-user="' + u.id + '">Ubah</button>' +
+                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-reset-pw="' + u.id + '">Reset PW</button>' +
+                '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-toggle-user="' + u.id + '">' + (u.active ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
+              '</div></td>' +
             '</tr>';
           }).join('') +
         '</tbody></table></div></div></div>';
 
       document.getElementById('btn-add-user').addEventListener('click', function () { openAddUserModal(ctx); });
+
+      container.querySelectorAll('[data-edit-user]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = store.data.users.find(function (u) { return u.id === btn.getAttribute('data-edit-user'); });
+          if (target) openEditUserModal(target, ctx);
+        });
+      });
+
+      container.querySelectorAll('[data-reset-pw]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = store.data.users.find(function (u) { return u.id === btn.getAttribute('data-reset-pw'); });
+          if (target) openResetPasswordModal(target, ctx);
+        });
+      });
+
       container.querySelectorAll('[data-toggle-user]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var target = store.data.users.find(function (u) { return u.id === btn.getAttribute('data-toggle-user'); });
@@ -36,13 +87,19 @@
             return;
           }
           if (window.WorkPlan.api.isGasRuntime()) {
+            btn.disabled = true;
             window.WorkPlan.api
               .call('users.update', { id: target.id, is_active: !target.active })
               .then(function () {
-                ui.toast('Status pengguna ' + target.name + ' diperbarui.', 'success');
-                return window.WorkPlan.app.refreshFromServer();
+                return window.WorkPlan.app.refreshFromServer({ fresh: true });
               })
-              .catch(function (err) { ui.toast(err.message || 'Gagal memperbarui status.', 'error'); });
+              .then(function () {
+                ui.toast('Status pengguna ' + target.name + ' diperbarui.', 'success');
+              })
+              .catch(function (err) {
+                btn.disabled = false;
+                ui.toast(err.message || 'Gagal memperbarui status.', 'error');
+              });
             return;
           }
           var before = target.active ? 'Aktif' : 'Nonaktif';
@@ -65,8 +122,8 @@
             '<div class="wp-form-group"><label class="wp-label">Email <span class="req">*</span></label><input type="email" class="wp-input" id="nu-email" placeholder="nama@progshol.org" /></div>' +
           '</div>' +
           '<div class="wp-form-row">' +
-            '<div class="wp-form-group"><label class="wp-label">Password Awal (min. 8 karakter) <span class="req">*</span></label>' + ui.passwordFieldHtml('nu-pass', { value: 'Progshol2026!', autocomplete: 'new-password' }) + '</div>' +
-            '<div class="wp-form-group" style="display:flex;align-items:flex-end;padding-bottom:8px;">' +
+            '<div class="wp-form-group"><label class="wp-label">Password Awal (min. 8 karakter) <span class="req">*</span></label>' + ui.passwordFieldHtml('nu-pass', { placeholder: 'Minimal 8 karakter', autocomplete: 'new-password' }) + '</div>' +
+            '<div class="wp-form-group" id="nu-keim-wrap" style="display:none;align-items:flex-end;padding-bottom:8px;">' +
               '<label class="wp-checkbox-item"><input type="checkbox" id="nu-keim-flag" /> Berwenang persetujuan Keimaman (khusus Admin)</label>' +
             '</div>' +
           '</div>' +
@@ -90,6 +147,7 @@
           '<button type="button" class="wp-btn wp-btn-secondary" id="nu-cancel">Batal</button>' +
           '<button type="button" class="wp-btn wp-btn-primary" id="nu-save">Simpan Pengguna</button>',
         onMount: function () {
+          syncRoleDivisionFields('nu-role', 'nu-div', 'nu-keim-wrap');
           document.getElementById('nu-cancel').addEventListener('click', ui.closeModal);
           document.getElementById('nu-save').addEventListener('click', function () {
             var name = document.getElementById('nu-name').value.trim();
@@ -97,9 +155,13 @@
             var password = document.getElementById('nu-pass').value;
             var role = document.getElementById('nu-role').value;
             var divId = document.getElementById('nu-div').value || null;
-            var canApprove = Boolean(document.getElementById('nu-keim-flag').checked);
+            var canApprove = role === 'ADMIN' ? Boolean(document.getElementById('nu-keim-flag').checked) : (role === 'KEIMAMAN');
             if (!name || !email) {
               ui.toast('Nama dan email wajib diisi.', 'error');
+              return;
+            }
+            if (!password || password.length < 8) {
+              ui.toast('Password awal wajib diisi minimal 8 karakter.', 'error');
               return;
             }
             if (window.WorkPlan.api.isGasRuntime()) {
@@ -127,20 +189,157 @@
                 });
               return;
             }
-            var labelMap = { ADMIN: 'Admin', KEIMAMAN: 'Keimaman', KEUANGAN: 'Keuangan', USER_DIVISI: 'User Divisi' };
             store.data.users.push({
               id: 'USR-' + String(store.data.users.length + 1).padStart(3, '0'),
               name: name,
               email: email,
               role: role,
-              roleLabel: labelMap[role],
+              roleLabel: ROLE_LABEL_MAP[role],
               divisionId: divId,
-              isKeimamanApprover: role === 'KEIMAMAN',
+              isKeimamanApprover: canApprove,
               active: true
             });
             store.addAudit(ctx.user, 'USER_CREATE', email, '-', role);
             ui.closeModal();
             ui.toast('Pengguna "' + name + '" ditambahkan.', 'success');
+            window.WorkPlan.app.rerender();
+          });
+        }
+      });
+    }
+
+    function openEditUserModal(target, ctx) {
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      ui.openModal({
+        title: 'Ubah Data Pengguna — ' + target.email,
+        bodyHtml:
+          '<div class="wp-form-group"><label class="wp-label">Nama Lengkap <span class="req">*</span></label>' +
+            '<input class="wp-input" id="eu-name" value="' + ui.escapeHtml(target.name) + '" /></div>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Role Utama</label>' +
+              '<select class="wp-select" id="eu-role">' +
+                ['USER_DIVISI', 'KEIMAMAN', 'KEUANGAN', 'ADMIN'].map(function (r) {
+                  return '<option value="' + r + '"' + (target.role === r ? ' selected' : '') + '>' + ROLE_LABEL_MAP[r] + '</option>';
+                }).join('') +
+              '</select>' +
+            '</div>' +
+            '<div class="wp-form-group"><label class="wp-label">Divisi</label>' +
+              '<select class="wp-select" id="eu-div">' +
+                '<option value="">— Tanpa Divisi —</option>' +
+                store.data.divisions.map(function (d) {
+                  return '<option value="' + d.id + '"' + (target.divisionId === d.id ? ' selected' : '') + '>' + ui.escapeHtml(d.name) + '</option>';
+                }).join('') +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="wp-form-group" id="eu-keim-wrap" style="display:none;align-items:center;">' +
+            '<label class="wp-checkbox-item"><input type="checkbox" id="eu-keim-flag"' + (target.isKeimamanApprover ? ' checked' : '') + ' /> Berwenang persetujuan Keimaman (PRD 3.1.A — khusus Admin)</label>' +
+          '</div>',
+        footerHtml:
+          '<button type="button" class="wp-btn wp-btn-secondary" id="eu-cancel">Batal</button>' +
+          '<button type="button" class="wp-btn wp-btn-primary" id="eu-save">Simpan Perubahan</button>',
+        onMount: function () {
+          syncRoleDivisionFields('eu-role', 'eu-div', 'eu-keim-wrap');
+          document.getElementById('eu-cancel').addEventListener('click', ui.closeModal);
+          document.getElementById('eu-save').addEventListener('click', function () {
+            var name = document.getElementById('eu-name').value.trim();
+            var role = document.getElementById('eu-role').value;
+            var divId = document.getElementById('eu-div').value || '';
+            var canApprove = role === 'ADMIN' ? Boolean(document.getElementById('eu-keim-flag').checked) : (role === 'KEIMAMAN');
+            if (!name) {
+              ui.toast('Nama lengkap wajib diisi.', 'error');
+              return;
+            }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('eu-save');
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+              window.WorkPlan.api
+                .call('users.update', {
+                  id: target.id,
+                  full_name: name,
+                  role_code: role,
+                  division_id: divId,
+                  can_approve_as_keimaman: canApprove
+                })
+                .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Data pengguna "' + name + '" berhasil diperbarui.', 'success');
+                })
+                .catch(function (err) {
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Perubahan'; }
+                  ui.toast(err.message || 'Gagal memperbarui pengguna.', 'error');
+                });
+              return;
+            }
+            var prev = target.role + (target.divisionId ? '/' + target.divisionId : '');
+            target.name = name;
+            target.role = role;
+            target.roleLabel = ROLE_LABEL_MAP[role];
+            target.divisionId = divId || null;
+            target.isKeimamanApprover = canApprove;
+            store.addAudit(ctx.user, 'USER_ROLE_DIVISION_CHANGE', target.email, prev, role + (divId ? '/' + divId : ''));
+            ui.closeModal();
+            ui.toast('Data pengguna "' + name + '" berhasil diperbarui.', 'success');
+            window.WorkPlan.app.rerender();
+          });
+        }
+      });
+    }
+
+    function openResetPasswordModal(target, ctx) {
+      var ui = window.WorkPlan.ui;
+      var store = window.WorkPlan.mockStore;
+      ui.openModal({
+        title: 'Reset Password — ' + target.name,
+        bodyHtml:
+          '<div class="wp-alert wp-alert-warning">Setelah password direset, seluruh sesi login aktif milik <strong>' + ui.escapeHtml(target.email) + '</strong> akan langsung dicabut dan pengguna wajib mengganti password saat login berikutnya.</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Password Sementara Baru (min. 8 karakter) <span class="req">*</span></label>' +
+            ui.passwordFieldHtml('rp-pass', { placeholder: 'Minimal 8 karakter', autocomplete: 'new-password' }) +
+          '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Konfirmasi Password Baru <span class="req">*</span></label>' +
+            ui.passwordFieldHtml('rp-confirm', { placeholder: 'Ulangi password baru', autocomplete: 'new-password' }) +
+          '</div>',
+        footerHtml:
+          '<button type="button" class="wp-btn wp-btn-secondary" id="rp-cancel">Batal</button>' +
+          '<button type="button" class="wp-btn wp-btn-warning" id="rp-save">Reset Password</button>',
+        onMount: function () {
+          document.getElementById('rp-cancel').addEventListener('click', ui.closeModal);
+          document.getElementById('rp-save').addEventListener('click', function () {
+            var pw = document.getElementById('rp-pass').value;
+            var cf = document.getElementById('rp-confirm').value;
+            if (!pw || pw.length < 8) {
+              ui.toast('Password baru minimal 8 karakter.', 'error');
+              return;
+            }
+            if (pw !== cf) {
+              ui.toast('Konfirmasi password tidak cocok.', 'error');
+              return;
+            }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('rp-save');
+              if (btn) { btn.disabled = true; btn.textContent = 'Mereset...'; }
+              window.WorkPlan.api
+                .call('users.resetPassword', { id: target.id, newPassword: pw })
+                .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Password untuk ' + target.email + ' berhasil direset & sesi lama dicabut.', 'success');
+                })
+                .catch(function (err) {
+                  if (btn) { btn.disabled = false; btn.textContent = 'Reset Password'; }
+                  ui.toast(err.message || 'Gagal mereset password.', 'error');
+                });
+              return;
+            }
+            store.addAudit(ctx.user, 'USER_PASSWORD_RESET', target.email, '-', 'Reset password');
+            ui.closeModal();
+            ui.toast('Password untuk ' + target.email + ' direset (Mode Preview lokal).', 'success');
             window.WorkPlan.app.rerender();
           });
         }

@@ -853,3 +853,57 @@ test('Regresi P0 & P1: Budget is_active guard, Evaluation preserve attachment_id
   assert.equal(csvExp.ok, true);
   assert.equal(csvExp.data.content.includes("'=SUM(A1:A2)"), true);
 });
+
+test('Regresi P2-5: Revokasi sesi otomatis saat ganti password (cabut perangkat lain), reset password Admin, dan penonaktifan akun', () => {
+  const { ctx } = createFullSystemEnv();
+  vm.runInContext('setupProgsholDatabase({ skipDrive: true })', ctx);
+  const seed = vm.runInContext('seedProgsholData({ year: 2026 })', ctx);
+
+  const admToken = vm.runInContext(
+    `apiDispatch('auth.login', { email: 'owner.pribadi@gmail.com', password: '${seed.generatedAdminPassword}' }).data.token`,
+    ctx
+  );
+  const createdUser = vm.runInContext(
+    `apiDispatch('users.create', { full_name: 'Staf Uji', email: 'staf.p2@progshol.org', password: 'PasswordAwal1!', role_code: 'USER_DIVISI', division_id: 'DIV-PPG' }, '${admToken}')`,
+    ctx
+  );
+  assert.equal(createdUser.ok, true);
+  const userId = createdUser.data.id;
+
+  // Login di 2 perangkat berbeda (tokenA & tokenB)
+  const tokenA = vm.runInContext("apiDispatch('auth.login', { email: 'staf.p2@progshol.org', password: 'PasswordAwal1!' }).data.token", ctx);
+  const tokenB = vm.runInContext("apiDispatch('auth.login', { email: 'staf.p2@progshol.org', password: 'PasswordAwal1!' }).data.token", ctx);
+  assert.equal(vm.runInContext(`apiDispatch('auth.me', {}, '${tokenA}').ok`, ctx), true);
+  assert.equal(vm.runInContext(`apiDispatch('auth.me', {}, '${tokenB}').ok`, ctx), true);
+
+  // 1. User mengganti password memakai tokenA -> tokenA tetap aktif, tokenB langsung dicabut!
+  const chg = vm.runInContext(
+    `apiDispatch('auth.changePassword', { currentPassword: 'PasswordAwal1!', newPassword: 'PasswordBaru2!' }, '${tokenA}')`,
+    ctx
+  );
+  assert.equal(chg.ok, true);
+  assert.equal(chg.data.revokedOtherSessions, 1);
+  assert.equal(vm.runInContext(`apiDispatch('auth.me', {}, '${tokenA}').ok`, ctx), true);
+  const checkB = vm.runInContext(`apiDispatch('auth.me', {}, '${tokenB}')`, ctx);
+  assert.equal(checkB.ok, false);
+  assert.equal(checkB.error.code, 'UNAUTHORIZED');
+
+  // 2. Admin mereset password user -> seluruh sesi (termasuk tokenA) langsung dicabut!
+  const rst = vm.runInContext(
+    `apiDispatch('users.resetPassword', { id: '${userId}', newPassword: 'PasswordReset3!' }, '${admToken}')`,
+    ctx
+  );
+  assert.equal(rst.ok, true);
+  const checkAAfterReset = vm.runInContext(`apiDispatch('auth.me', {}, '${tokenA}')`, ctx);
+  assert.equal(checkAAfterReset.ok, false);
+  assert.equal(checkAAfterReset.error.code, 'UNAUTHORIZED');
+
+  // 3. Login dengan password reset, lalu Admin menonaktifkan akun -> sesi langsung dicabut!
+  const tokenC = vm.runInContext("apiDispatch('auth.login', { email: 'staf.p2@progshol.org', password: 'PasswordReset3!' }).data.token", ctx);
+  assert.equal(vm.runInContext(`apiDispatch('auth.me', {}, '${tokenC}').ok`, ctx), true);
+  const deact = vm.runInContext(`apiDispatch('users.update', { id: '${userId}', is_active: false }, '${admToken}')`, ctx);
+  assert.equal(deact.ok, true);
+  const checkCAfterDeact = vm.runInContext(`apiDispatch('auth.me', {}, '${tokenC}')`, ctx);
+  assert.equal(checkCAfterDeact.ok, false);
+  assert.equal(checkCAfterDeact.error.code, 'UNAUTHORIZED');
+});

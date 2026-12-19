@@ -85,6 +85,14 @@
       container.querySelectorAll('[data-add-review]').forEach(function (btn) {
         btn.addEventListener('click', function () { openFinanceReviewModal(btn.getAttribute('data-add-review')); });
       });
+
+      container.querySelectorAll('[data-edit-trx]').forEach(function (btn) {
+        btn.addEventListener('click', function () { openEditTransactionModal(btn.getAttribute('data-edit-trx')); });
+      });
+
+      container.querySelectorAll('[data-delete-trx]').forEach(function (btn) {
+        btn.addEventListener('click', function () { openDeleteTransactionModal(btn.getAttribute('data-delete-trx')); });
+      });
     }
 
     function canRequestRevision(user, program) {
@@ -162,6 +170,7 @@
           return String(b.id || '').localeCompare(String(a.id || ''));
         });
 
+      var colSpan = canRecord ? 7 : 6;
       return (
         '<div class="wp-card">' +
           '<div class="wp-card-header">' +
@@ -169,7 +178,9 @@
             '<span class="wp-help-text" style="margin:0;">Dicatat oleh Divisi Keuangan berdasarkan komponen kebutuhan</span>' +
           '</div>' +
           '<div class="wp-card-body" style="padding:0;"><div class="wp-table-wrap"><table class="wp-table">' +
-            '<thead><tr><th>Tanggal</th><th>Program</th><th>Komponen</th><th>Deskripsi Pengeluaran</th><th>Bukti</th><th class="text-right">Nominal</th></tr></thead><tbody>' +
+            '<thead><tr><th>Tanggal</th><th>Program</th><th>Komponen</th><th>Deskripsi Pengeluaran</th><th>Bukti</th><th class="text-right">Nominal</th>' +
+              (canRecord ? '<th class="text-right">Aksi</th>' : '') +
+            '</tr></thead><tbody>' +
             (trxList.length
               ? trxList.map(function (t) {
                   var prog = store.data.programs.find(function (p) { return p.id === t.programId; });
@@ -181,10 +192,16 @@
                       '<td>' + ui.escapeHtml(t.description) + '</td>' +
                       '<td>' + (t.attachment ? '<span class="wp-badge wp-badge-neutral">' + ui.escapeHtml(t.attachment) + '</span>' : '-') + '</td>' +
                       '<td class="text-right font-bold">' + ui.formatRupiah(t.amount) + '</td>' +
+                      (canRecord
+                        ? '<td class="text-right"><div class="wp-btn-group" style="justify-content:flex-end;">' +
+                            '<button class="wp-btn wp-btn-secondary wp-btn-sm" data-edit-trx="' + t.id + '">Ubah</button>' +
+                            '<button class="wp-btn wp-btn-ghost wp-btn-sm" style="color:var(--wp-danger);" data-delete-trx="' + t.id + '">Hapus</button>' +
+                          '</div></td>'
+                        : '') +
                     '</tr>'
                   );
                 }).join('')
-              : '<tr><td colspan="6" class="text-center">Belum ada transaksi realisasi tercatat.</td></tr>') +
+              : '<tr><td colspan="' + colSpan + '" class="text-center">Belum ada transaksi realisasi tercatat.</td></tr>') +
           '</tbody></table></div></div>' +
         '</div>'
       );
@@ -366,6 +383,117 @@
             store.addAudit(currentCtx.user, 'REALIZATION_RECORD', newId + ' (' + p.id + ')', '-', ui.formatRupiah(amount));
             ui.closeModal();
             ui.toast('Realisasi sebesar ' + ui.formatRupiah(amount) + ' berhasil dicatat.', 'success');
+            window.WorkPlan.app.rerender();
+          });
+        }
+      });
+    }
+
+    function openEditTransactionModal(trxId) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var trx = store.data.transactions.find(function (t) { return t.id === trxId; });
+      if (!trx) return;
+      var prog = store.data.programs.find(function (p) { return p.id === trx.programId; });
+      var dateVal = String(trx.date || '').substring(0, 10) || ui.todayYmd();
+
+      ui.openModal({
+        title: 'Ubah Transaksi Realisasi — ' + trx.id,
+        bodyHtml:
+          '<p style="margin-top:0;"><strong>' + ui.escapeHtml(prog ? prog.name : trx.programId) + '</strong> · Komponen: <strong>' + ui.escapeHtml(trx.budgetItemName) + '</strong></p>' +
+          '<div class="wp-form-row">' +
+            '<div class="wp-form-group"><label class="wp-label">Tanggal Transaksi <span class="req">*</span></label><input type="date" class="wp-input" id="et-date" value="' + ui.escapeHtml(dateVal) + '" /></div>' +
+            '<div class="wp-form-group"><label class="wp-label">Nominal (Rp) <span class="req">*</span></label><input type="number" min="1" step="1000" class="wp-input" id="et-amount" value="' + (Number(trx.amount) || 0) + '" /></div>' +
+          '</div>' +
+          '<div class="wp-form-group"><label class="wp-label">Deskripsi Pengeluaran <span class="req">*</span></label><textarea class="wp-textarea" id="et-desc">' + ui.escapeHtml(trx.description) + '</textarea></div>',
+        footerHtml:
+          '<button type="button" class="wp-btn wp-btn-secondary" id="et-cancel">Batal</button>' +
+          '<button type="button" class="wp-btn wp-btn-primary" id="et-save">Simpan Perubahan</button>',
+        onMount: function () {
+          document.getElementById('et-cancel').addEventListener('click', ui.closeModal);
+          document.getElementById('et-save').addEventListener('click', function () {
+            var date = document.getElementById('et-date').value;
+            var amount = Number(document.getElementById('et-amount').value);
+            var desc = String(document.getElementById('et-desc').value || '').trim();
+            if (!date || !amount || amount <= 0 || !desc) {
+              ui.toast('Tanggal, nominal (>0), dan deskripsi wajib diisi.', 'error');
+              return;
+            }
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('et-save');
+              if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+              window.WorkPlan.api
+                .call('finance.transactions.update', {
+                  id: trx.id,
+                  transaction_date: date,
+                  amount: amount,
+                  description: desc
+                })
+                .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Transaksi realisasi ' + trx.id + ' berhasil diperbarui.', 'success');
+                })
+                .catch(function (err) {
+                  if (btn) { btn.disabled = false; btn.textContent = 'Simpan Perubahan'; }
+                  ui.toast(err.message || 'Gagal memperbarui transaksi.', 'error');
+                });
+              return;
+            }
+            var beforeAmt = ui.formatRupiah(trx.amount);
+            trx.date = date;
+            trx.amount = amount;
+            trx.description = desc;
+            store.addAudit(currentCtx.user, 'REALIZATION_UPDATE', trx.id, beforeAmt, ui.formatRupiah(amount));
+            ui.closeModal();
+            ui.toast('Transaksi realisasi ' + trx.id + ' berhasil diperbarui.', 'success');
+            window.WorkPlan.app.rerender();
+          });
+        }
+      });
+    }
+
+    function openDeleteTransactionModal(trxId) {
+      var store = window.WorkPlan.mockStore;
+      var ui = window.WorkPlan.ui;
+      var trx = store.data.transactions.find(function (t) { return t.id === trxId; });
+      if (!trx) return;
+
+      ui.openModal({
+        title: 'Hapus Transaksi Realisasi',
+        bodyHtml:
+          '<div class="wp-alert wp-alert-danger">Anda yakin ingin menghapus transaksi <strong>' + ui.escapeHtml(trx.id) + '</strong> sebesar <strong>' + ui.formatRupiah(trx.amount) + '</strong> (' + ui.escapeHtml(trx.description) + ')? Sisa anggaran program akan dihitung ulang secara otomatis dan penghapusan dicatat di Audit Log.</div>',
+        footerHtml:
+          '<button type="button" class="wp-btn wp-btn-secondary" id="dt-cancel">Batal</button>' +
+          '<button type="button" class="wp-btn wp-btn-danger" id="dt-confirm">Ya, Hapus Transaksi</button>',
+        onMount: function () {
+          document.getElementById('dt-cancel').addEventListener('click', ui.closeModal);
+          document.getElementById('dt-confirm').addEventListener('click', function () {
+            if (window.WorkPlan.api.isGasRuntime()) {
+              var btn = document.getElementById('dt-confirm');
+              if (btn) { btn.disabled = true; btn.textContent = 'Menghapus...'; }
+              window.WorkPlan.api
+                .call('finance.transactions.delete', { id: trx.id })
+                .then(function () {
+                  return window.WorkPlan.app.refreshFromServer({ fresh: true });
+                })
+                .then(function () {
+                  ui.closeModal();
+                  ui.toast('Transaksi realisasi ' + trx.id + ' berhasil dihapus.', 'info');
+                })
+                .catch(function (err) {
+                  if (btn) { btn.disabled = false; btn.textContent = 'Ya, Hapus Transaksi'; }
+                  ui.toast(err.message || 'Gagal menghapus transaksi.', 'error');
+                });
+              return;
+            }
+            var idx = store.data.transactions.findIndex(function (t) { return t.id === trx.id; });
+            if (idx !== -1) store.data.transactions.splice(idx, 1);
+            store.addAudit(currentCtx.user, 'REALIZATION_DELETE', trx.id, ui.formatRupiah(trx.amount), 'Deleted');
+            ui.closeModal();
+            ui.toast('Transaksi realisasi ' + trx.id + ' berhasil dihapus.', 'info');
             window.WorkPlan.app.rerender();
           });
         }
